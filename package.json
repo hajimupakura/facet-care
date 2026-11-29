@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "build:legacy": "python3 scripts/build-legacy.py"
+    "build:legacy": "python3 scripts/build-legacy.py",
+    "test:e2e": "node tests/e2e.js",
+    "seed": "python3 scripts/seed/generate.py && python3 scripts/build-legacy.py"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",

@@ -77,9 +77,21 @@ export function createDb(sb: SupabaseClient) {
     const d = (mem[col] || {})[id];
     return { id, exists: d !== undefined, data: () => clone(d), metadata: { fromCache: false } };
   };
-  async function upsert(col: string, id: string, data: Doc) {
-    const { error } = await sb.from("docs").upsert({ collection: col, id, data, updated_at: new Date().toISOString() });
-    if (error) throw fail(/row-level security|permission|JWT/i.test(error.message) ? "not_granted" : "unavailable", error.message);
+  const denied = (e: { code?: string; message: string }) => e.code === "42501" || /row-level security|permission|JWT/i.test(e.message);
+  /**
+   * Save a document. A record that already exists is changed with UPDATE and a new one is added with INSERT, so the
+   * database applies the right rule for each (some roles may change part of a record they are not allowed to create).
+   */
+  async function save(col: string, id: string, data: Doc, existed: boolean) {
+    const row = { collection: col, id, data, updated_at: new Date().toISOString() };
+    if (existed) {
+      const { data: rows, error } = await sb.from("docs").update({ data, updated_at: row.updated_at }).eq("collection", col).eq("id", id).select("id");
+      if (error) throw fail(denied(error) ? "not_granted" : "unavailable", error.message);
+      if (rows && rows.length) return;
+      // Nothing was changed: either the role may not change this record, or it no longer exists. Try to add it.
+    }
+    const { error } = await sb.from("docs").upsert(row);
+    if (error) throw fail(denied(error) ? "not_granted" : "unavailable", error.message);
   }
 
   function docRef(path: string) {
@@ -90,20 +102,21 @@ export function createDb(sb: SupabaseClient) {
       set: async (d: Doc) => {
         await ensure(col).catch(() => { mem[col] = mem[col] || {}; });
         const prev = mem[col][id]; mem[col][id] = clone(d); notify(col);
-        try { await upsert(col, id, mem[col][id]); } catch (e) { if (prev === undefined) delete mem[col][id]; else mem[col][id] = prev; notify(col); throw e; }
+        try { await save(col, id, mem[col][id], prev !== undefined); } catch (e) { if (prev === undefined) delete mem[col][id]; else mem[col][id] = prev; notify(col); throw e; }
       },
       update: async (d: Doc) => {
         await ensure(col);
         const prev = mem[col][id];
         if (prev === undefined) throw fail("not_found", "Document not found");
         mem[col][id] = merge(prev, clone(d)); notify(col);
-        try { await upsert(col, id, mem[col][id]); } catch (e) { mem[col][id] = prev; notify(col); throw e; }
+        try { await save(col, id, mem[col][id], true); } catch (e) { mem[col][id] = prev; notify(col); throw e; }
       },
       delete: async () => {
         await ensure(col).catch(() => { mem[col] = mem[col] || {}; });
         const prev = mem[col][id]; delete mem[col][id]; notify(col);
-        const { error } = await sb.from("docs").delete().eq("collection", col).eq("id", id);
-        if (error) { if (prev !== undefined) mem[col][id] = prev; notify(col); throw fail("unavailable", error.message); }
+        const { data: gone, error } = await sb.from("docs").delete().eq("collection", col).eq("id", id).select("id");
+        const refused = !error && prev !== undefined && !(gone && gone.length);   // the database kept it: this role may not delete it
+        if (error || refused) { if (prev !== undefined) mem[col][id] = prev; notify(col); throw fail(refused || denied(error!) ? "not_granted" : "unavailable", error ? error.message : "Not permitted"); }
       },
       onSnapshot: (next: (s: any) => void, onErr?: (e: any) => void) => {
         const l: Listener = { col, fire: () => next(docSnap(col, id)) };

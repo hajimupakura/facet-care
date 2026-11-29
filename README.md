@@ -31,7 +31,7 @@ npm run dev
 
 Demo accounts: `don@facet.demo`, `adon@facet.demo`, `rn@facet.demo`, `lpn@facet.demo`, `medtech@facet.demo`, `cna@facet.demo`, `therapy@facet.demo`, `admin@facet.demo`. Password for all: `Facet!2026`.
 
-On first sign-in the app offers to load the fictional facility (79 residents across four halls).
+On first sign-in the app offers to load the fictional facility (100 residents, 25 on each of four halls). Only the Director of Nursing demo account can load or refresh it.
 
 ## Security notes
 

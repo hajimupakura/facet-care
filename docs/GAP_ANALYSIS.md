@@ -90,3 +90,20 @@ The specification's Phase 1 is the right starting point. Within it, this order r
 7. **Then** Phase 2 (unit manager, action board, morning-meeting actions, incident lifecycle) and onward.
 
 Every module will be labelled in the app and in this file as working, partial, demonstration-only or planned. Nothing is marked complete because a screen exists.
+
+## 5. Progress log
+
+### Stage 1 — branch `upgrade/phase-1` (awaiting owner approval; not yet live)
+
+| Item | Status | Notes |
+|---|---|---|
+| Preview-first releases (§46–47) | Working | Work happens on a branch with a Vercel preview; production changes only on merge. Browser tests and database permission tests are in the repository. |
+| Demonstration facility (§4) | Working | 100 fictional residents, 25 per hall, new room numbering, "Gemstone Gardens Senior Care", two contacts, preferences, appointments, therapy schedules and three return-from-hospital scenarios. Each hall's last room can take a second bed so admissions can be demonstrated (census 100 of 104). |
+| Facility name not hard-coded (§3) | Working | Hall behaviour follows the hall's unit type; names, rooms and colours come from configuration. |
+| Backend-enforced permissions (§5, §39) | Partial | The database now decides who can read and change clinical records, medication records, assessments, staff accounts, facility setup and the audit trail (append-only). Collaboration areas remain open to all active staff. Applied to the live database at go-live, not before. |
+| Multiple roles per person (§5) | Partial | A staff record can list several roles; permissions are the roles that person holds and they can choose which one to work as. No screen yet for assigning several roles. |
+| Demo role switcher | Working | Switching signs in as that demo account, so it can never carry one account's permissions into another role. |
+| 39 roles (§5–§38) | Planned | Still the original 8 roles. |
+| Structured tables (§43), task engine (§41), frontline additions | Planned | Next stage. |
+
+Known limitations of this stage: staff created in the app cannot sign in yet; the sign-in screen can read the staff directory before sign-in; an Administrator or DON who manages staff accounts can change roles (by design, and recorded in the audit trail); stock photography licences on the homepage are still to be confirmed. Synthetic data only; no HIPAA or SOC 2 claim is made.

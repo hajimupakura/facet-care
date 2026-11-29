@@ -1,0 +1,102 @@
+/**
+ * End-to-end check of the website and the workspace in a real browser, against the in-browser fake database.
+ *
+ *   npm run build && npx next start -p 3111 &     # in one terminal
+ *   npm run test:e2e                              # in another
+ */
+const { chromium } = require("playwright");
+const fs = require("fs"), path = require("path");
+const fake = require("./fake-supabase");
+
+const BASE = process.env.BASE_URL || "http://localhost:3111";
+const envFile = path.join(__dirname, "..", ".env.local");
+const env = fs.existsSync(envFile) ? Object.fromEntries(fs.readFileSync(envFile, "utf8").split("\n").filter(l => l.includes("=")).map(l => [l.slice(0, l.indexOf("=")).trim(), l.slice(l.indexOf("=") + 1).trim()])) : {};
+const SB = process.env.NEXT_PUBLIC_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL;
+const seed = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "public", "facet", "seed.json"), "utf8"));
+
+let failed = 0;
+const check = (name, ok, detail = "") => { console.log(`${ok ? "  ok  " : "  FAIL"} ${name}${detail ? " — " + detail : ""}`); if (!ok) failed++; };
+
+(async () => {
+  const b = await chromium.launch(); const errs = [];
+  const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } });
+  const db = await fake.install(ctx, { url: SB, seed: { config: seed.config, staff: seed.staff } });   // an empty facility: only the sign-in directory
+  const p = await ctx.newPage(); p.on("pageerror", e => errs.push(e.message));
+  p.on("console", m => { if (m.type() === "error" && !/ERR_|Failed to load|WebSocket|realtime|403/i.test(m.text())) errs.push(m.text().slice(0, 200)); });
+  const h1 = async () => ((await p.locator(".page h1, h1").first().textContent().catch(() => "")) || "").trim();
+  const tryDb = (pathStr, op, data) => p.evaluate(async ([pathStr, op, data]) => { const d = await window.claude.use("db"); try { await d.doc(pathStr)[op](data); return "saved"; } catch (e) { return e.code || "error"; } }, [pathStr, op, data]);
+  const signIn = async id => { await p.locator(`[data-act=fill][data-email="${id}@facet.demo"]`).click(); await p.waitForTimeout(2500); };
+  const switchTo = async sid => { await p.locator("[data-act=menu]").click(); await p.waitForTimeout(200); await p.locator(`[data-act=switchrole][data-sid="${sid}"]`).click(); await p.waitForTimeout(2500); };
+
+  console.log("Website");
+  await p.goto(BASE + "/"); await p.waitForTimeout(1500);
+  check("homepage renders", (await h1()).length > 5, await h1());
+  check("no green accent", !/^#0[0-9a-f]?[89a-f]/i.test(await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())));
+  const m = await ctx.newPage(); await m.setViewportSize({ width: 390, height: 844 }); await m.goto(BASE + "/"); await m.waitForTimeout(1000);
+  check("homepage fits a phone", !(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth))); await m.close();
+
+  console.log("Sign-in and demo facility");
+  await p.goto(BASE + "/app"); await p.waitForTimeout(3000);
+  check("demo accounts listed", (await p.locator("[data-act=fill]").count()) === 9);
+  await p.fill("#lg-email", "rn@facet.demo"); await p.fill("#lg-pw", "wrong"); await p.click("button[type=submit]"); await p.waitForTimeout(800);
+  check("wrong password refused", /don't match/.test(await p.locator("#lg-err").textContent()));
+  await signIn("cna");
+  check("a non-DON cannot load the demo facility", (await p.locator("[data-act=loaddemo]").count()) === 0 && /Load the demo facility/.test(await h1()));
+  await p.locator("[data-act=signout]").click(); await p.waitForTimeout(3500);
+  await signIn("don");
+  await p.locator("[data-act=loaddemo]").click();
+  await p.waitForFunction(() => document.querySelector("nav.rail"), null, { timeout: 180000 }).catch(() => {}); await p.waitForTimeout(9000);
+  const res = db.rows("residents");
+  check("100 fictional residents loaded", res.length === 100 && res.every(r => r.data.fictional === true), String(res.length));
+  check("25 residents on each of 4 halls", ["100", "200", "300", "400"].every(h => res.filter(r => r.data.hall === h).length === 25));
+  check("one resident per room", new Set(res.map(r => r.data.room)).size === 100);
+  check("nothing refused while loading", db.refused.length === 0, db.refused.length + ": " + db.refused.slice(0, 6).join("; "));
+
+  console.log("Pages (DON)");
+  for (const r of ["dashboard", "medpass", "insights", "wounds", "standup", "messages", "shifts", "training", "admit", "hall-100", "hall-200", "hall-300", "hall-400", "survey", "admin"]) {
+    await p.goto(BASE + "/app#" + r); await p.waitForTimeout(700); const t = await h1(); check("#" + r, t.length > 1 && !/Load the demo/.test(t), t.slice(0, 40));
+  }
+  const diamond = res.find(r => r.data.hall === "400" && r.data.therapy); await p.goto(BASE + "/app#r-" + diamond.id); await p.waitForTimeout(900);
+  const body = await p.locator("body").innerText();
+  check("resident page shows preferences and therapy", /prefers to be called/i.test(body) && /therapy:/i.test(body));
+  const back = res.find(r => r.data.hospital); await p.goto(BASE + "/app#r-" + back.id); await p.waitForTimeout(900);
+  check("return from hospital is flagged", /Returned from hospital/.test(await p.locator("body").innerText()));
+  await p.goto(BASE + "/app#admit"); await p.waitForTimeout(800);
+  const beds = await p.evaluate(() => [...document.querySelectorAll("#ad-bed option")].map(o => o.textContent));
+  check("admissions offers only the open bed", beds.length === 1 && /25-B$/.test(beds[0] || ""), beds.join(","));
+
+  console.log("Permissions are enforced by the database, not just hidden in the interface");
+  const rid = res[0].id, base = db.store.get("residents\u0000" + rid).data;
+  check("DON can change alert parameters", (await tryDb("residents/" + rid, "update", { params: { ...base.params, sbpHi: 165 } })) === "saved");
+  await switchTo("cna");
+  check("switching role signs in as that account", db.email === "cna@facet.demo", db.email);
+  check("STNA can record vital signs", (await tryDb("residents/" + rid, "update", { vitals: [...base.vitals, { ts: Date.now(), by: "test", hr: 72 }] })) === "saved");
+  check("STNA cannot change medications", (await tryDb("residents/" + rid, "update", { meds: [] })) === "not_granted");
+  check("STNA cannot document a medication", (await tryDb("mar/test_cna", "set", { rid, status: "Administered" })) === "not_granted");
+  check("STNA cannot see the medication record", (await p.evaluate(async () => (await (await window.claude.use("db")).collection("mar").get()).size)) === 0);
+  check("STNA cannot change staff accounts", (await tryDb("staff/cna", "update", { role: "DON" })) === "not_granted");
+  check("STNA cannot delete a resident", (await tryDb("residents/" + rid, "delete")) === "not_granted" && db.rows("residents").length === 100);
+  for (const r of ["dashboard", "messages", "training", "hall-100"]) { await p.goto(BASE + "/app#" + r); await p.waitForTimeout(600); check("STNA #" + r, (await h1()).length > 1); }
+  await switchTo("medtech");
+  check("Med Tech can document a medication", (await tryDb("mar/test_mt", "set", { rid, status: "Administered", ts: Date.now() })) === "saved");
+  check("Med Tech cannot change orders", (await tryDb("residents/" + rid, "update", { orders: [{ id: "x", text: "new order" }] })) === "not_granted");
+  await p.goto(BASE + "/app#medpass"); await p.waitForTimeout(700); check("Med Tech #medpass", (await h1()).length > 1);
+  await switchTo("lpn");
+  check("LPN can update the care plan", (await tryDb("residents/" + rid, "update", { carePlan: base.carePlan })) === "saved");
+  check("LPN cannot change alert parameters", (await tryDb("residents/" + rid, "update", { params: { ...base.params, sbpHi: 200 } })) === "not_granted");
+  check("LPN cannot change the facility setup", (await tryDb("config/facility", "update", { name: "x" })) === "not_granted");
+  await switchTo("admin");
+  check("Administrator cannot change medications", (await tryDb("residents/" + rid, "update", { meds: [] })) === "not_granted");
+  check("Administrator can update contacts", (await tryDb("residents/" + rid, "update", { contacts: base.contacts })) === "saved");
+  check("nobody can rewrite the audit trail", (await p.evaluate(async () => { const d = await window.claude.use("db"); const s = await d.collection("audit").limit(1).get(); if (!s.size) return "none"; try { await d.doc("audit/" + s.docs[0].id).update({ action: "edited" }); return "saved"; } catch (e) { return e.code; } })) === "not_granted");
+  await switchTo("therapy"); for (const r of ["dashboard", "messages"]) { await p.goto(BASE + "/app#" + r); await p.waitForTimeout(600); check("Therapy #" + r, (await h1()).length > 1); }
+  await switchTo("rn"); await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(800); check("RN home", (await h1()).length > 1, await h1());
+
+  console.log("Session");
+  await p.reload(); await p.waitForTimeout(3000); check("still signed in after reload", (await p.locator("nav.rail").count()) > 0);
+  await p.locator("[data-act=menu]").click(); await p.waitForTimeout(200); await p.locator("[data-act=signout]").click(); await p.waitForTimeout(1500);
+  check("sign out returns to sign-in", (await p.locator("#lg-email").count()) > 0 && db.email === null);
+  check("no page errors", errs.length === 0, errs.slice(0, 4).join(" | "));
+  await b.close();
+  console.log(failed ? `\n${failed} check(s) failed` : "\nAll checks passed"); process.exit(failed ? 1 : 0);
+})().catch(e => { console.log("FAILED", e.message.split("\n")[0]); process.exit(1); });
