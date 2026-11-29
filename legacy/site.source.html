@@ -1,0 +1,577 @@
+<title>Facet Care</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Atkinson+Hyperlegible+Mono:wght@400;600&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,650;12..96,750&display=swap">
+<style>
+/* Layout: sticky nav, split hero with a live-looking product board on faceted gem planes, then alternating bands that end at the demo booking form */
+:root{
+  --bg:#f4f7f7; --surface:#ffffff; --surface-2:#eaf1f1; --ink:#14262a; --ink-2:#465a5f; --ink-3:#74878b; --line:#dce6e7;
+  --accent:#0f766e; --accent-2:#0a5852; --accent-soft:#dff2ee; --on-accent:#ffffff;
+  --deep:#0d2e33; --deep-ink:#e7f3f1; --deep-2:#9fc4bf; --deep-line:rgba(231,243,241,.14);
+  --ruby:#c8264e; --diamond:#6f8fa8; --emerald:#0f9d6b; --sapphire:#2d5bd7;
+  --emerg:#b4232a; --emerg-soft:#fbe3e3; --attn:#95600a; --attn-soft:#fdf1da; --ok:#1d7a47; --ok-soft:#e0f3e7;
+  --shadow:0 1px 2px rgba(20,38,42,.06),0 12px 32px rgba(20,38,42,.08);
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"Atkinson Hyperlegible","Segoe UI",system-ui,-apple-system,sans-serif;
+  --f-mono:"Atkinson Hyperlegible Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r:14px; --max:1180px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0c1719; --surface:#132226; --surface-2:#182b30; --ink:#e4eeee; --ink-2:#a9bcbf; --ink-3:#7f9396; --line:#24393e;
+  --accent:#3cc0ae; --accent-2:#5fd3c2; --accent-soft:#143a37; --on-accent:#06201d;
+  --deep:#081315; --deep-ink:#e4eeee; --deep-2:#8fb3ae; --deep-line:rgba(228,238,238,.12);
+  --emerg:#f2777c; --emerg-soft:#3a1a1c; --attn:#e7b25a; --attn-soft:#3a2c12; --ok:#5fcf8e; --ok-soft:#143323;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.35); color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0c1719; --surface:#132226; --surface-2:#182b30; --ink:#e4eeee; --ink-2:#a9bcbf; --ink-3:#7f9396; --line:#24393e;
+  --accent:#3cc0ae; --accent-2:#5fd3c2; --accent-soft:#143a37; --on-accent:#06201d;
+  --deep:#081315; --deep-ink:#e4eeee; --deep-2:#8fb3ae; --deep-line:rgba(228,238,238,.12);
+  --emerg:#f2777c; --emerg-soft:#3a1a1c; --attn:#e7b25a; --attn-soft:#3a2c12; --ok:#5fcf8e; --ok-soft:#143323;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.35); color-scheme:dark }
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--f-body);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--surface)}
+h1,h2,h3{font-family:var(--f-display);line-height:1.1;margin:0;text-wrap:balance;letter-spacing:-.015em}
+h1{font-size:clamp(2.3rem,5.2vw,3.9rem);font-weight:750}
+h2{font-size:clamp(1.8rem,3.6vw,2.6rem);font-weight:700}
+h3{font-size:1.18rem;font-weight:650}
+p{margin:0}
+a{color:var(--accent)}
+.wrap{max-width:var(--max);margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.eyebrow{font:600 .78rem/1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.lede{font-size:1.15rem;color:var(--ink-2);max-width:60ch}
+.muted{color:var(--ink-2)} .faint{color:var(--ink-3)} .small{font-size:.9rem}
+.btn{display:inline-flex;align-items:center;gap:.5em;justify-content:center;border-radius:999px;padding:.78em 1.35em;font:700 1rem/1 var(--f-body);text-decoration:none;cursor:pointer;border:1.5px solid transparent;transition:transform .15s,background .15s,border-color .15s}
+.btn:hover{transform:translateY(-1px)}
+.btn:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn.pri{background:var(--accent);color:var(--on-accent)} .btn.pri:hover{background:var(--accent-2)}
+.btn.ghost{border-color:var(--line);color:var(--ink);background:var(--surface)} .btn.ghost:hover{border-color:var(--accent)}
+.btn.lite{background:var(--deep-ink);color:var(--deep)}
+.btn.out-lite{border-color:var(--deep-line);color:var(--deep-ink)}
+
+/* nav */
+.util{background:var(--deep);color:var(--deep-2);font-size:.85rem}
+.util .wrap{display:flex;justify-content:space-between;gap:16px;padding-block:7px;flex-wrap:wrap}
+.util b{color:var(--deep-ink);font-weight:700}
+header.nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+header.nav .wrap{display:flex;align-items:center;gap:24px;padding-block:12px}
+.logo{display:flex;align-items:center;gap:10px;font:750 1.25rem/1 var(--f-display);color:var(--ink);text-decoration:none}
+.gem{width:30px;height:30px;flex:none}
+.links{display:flex;gap:22px;margin-left:8px}
+.links a{color:var(--ink-2);text-decoration:none;font-weight:700;font-size:.95rem}
+.links a:hover{color:var(--accent)}
+.nav .cta{margin-left:auto;display:flex;gap:10px}
+.nav .cta .btn{padding:.62em 1.1em;font-size:.93rem}
+@media (max-width:880px){.links{display:none}}
+@media (max-width:480px){.nav .cta .ghost{display:none}}
+
+/* hero */
+.hero{padding-block:56px 72px;position:relative;overflow:hidden}
+.hero .wrap{display:grid;grid-template-columns:1.02fr 1fr;gap:48px;align-items:center}
+.hero-copy{display:grid;gap:22px;min-width:0}
+.hero .actions{display:flex;gap:12px;flex-wrap:wrap}
+.trust{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:.9rem;color:var(--ink-2)}
+.trust span::before{content:"✓";color:var(--ok);font-weight:700;margin-right:6px}
+@media (max-width:920px){.hero .wrap{grid-template-columns:1fr}}
+.stage{position:relative;min-width:0;padding:26px 0 26px 26px}
+.facet{position:absolute;opacity:.92}
+.f1{width:150px;height:150px;top:0;right:4%;background:var(--sapphire);clip-path:polygon(50% 0,100% 38%,82% 100%,18% 100%,0 38%)}
+.f2{width:96px;height:96px;bottom:0;left:0;background:var(--ruby);clip-path:polygon(30% 0,100% 20%,85% 100%,0 70%)}
+.f3{width:70px;height:70px;bottom:18%;right:0;background:var(--emerald);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.board{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+.board-top{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.board-top b{font-family:var(--f-display);font-size:1rem}
+.dot3{display:flex;gap:5px}.dot3 i{width:9px;height:9px;border-radius:50%;background:var(--line)}
+.live{margin-left:auto;font:600 .72rem/1 var(--f-mono);letter-spacing:.08em;color:var(--ok);display:flex;align-items:center;gap:6px}
+.live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok);animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+.board-body{display:grid;gap:12px;padding:16px}
+.halls{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.hall{border:1px solid var(--line);border-radius:10px;padding:9px 10px;display:grid;gap:3px;border-top:4px solid var(--c)}
+.hall small{font:600 .68rem/1.2 var(--f-mono);color:var(--ink-3);letter-spacing:.05em;text-transform:uppercase}
+.hall strong{font:700 1.15rem/1 var(--f-display)}
+.hall em{font-style:normal;font-size:.75rem;color:var(--ink-2)}
+.alert{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--emerg-soft);font-size:.9rem}
+.alert.attn{background:var(--attn-soft)}
+.alert .sev{font:700 .7rem/1 var(--f-mono);padding:5px 7px;border-radius:6px;background:var(--emerg);color:#fff;letter-spacing:.04em}
+.alert.attn .sev{background:var(--attn)}
+.alert .who{min-width:0}.alert .who b{display:block}
+.alert .who span{color:var(--ink-2);font-size:.82rem}
+.chip{font:600 .75rem/1 var(--f-mono);padding:6px 8px;border-radius:999px;background:var(--surface);border:1px solid var(--line);white-space:nowrap}
+.pass{display:grid;gap:6px}
+.pass-row{display:grid;grid-template-columns:72px 1fr 44px;gap:10px;align-items:center;font-size:.82rem}
+.bar{height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.ai-note{border:1px dashed var(--accent);border-radius:10px;padding:10px 12px;font-size:.85rem;background:var(--accent-soft)}
+.ai-note b{font-family:var(--f-mono);font-size:.72rem;letter-spacing:.06em;color:var(--accent)}
+@media (max-width:520px){.halls{grid-template-columns:repeat(2,1fr)}.stage{padding-left:10px}.f1{width:100px;height:100px}}
+
+/* bands */
+section{padding-block:80px}
+.band-alt{background:var(--surface);border-block:1px solid var(--line)}
+.band-deep{background:var(--deep);color:var(--deep-ink)}
+.band-deep .eyebrow{color:var(--deep-2)} .band-deep .lede,.band-deep .muted{color:var(--deep-2)}
+.sec-head{display:grid;gap:14px;margin-bottom:44px;max-width:760px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+@media (max-width:900px){.grid3{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){.grid3{grid-template-columns:1fr}}
+.feat{display:grid;gap:10px;align-content:start;padding:24px;border-radius:var(--r);background:var(--bg);border:1px solid var(--line);min-width:0}
+.feat .ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.feat .ic svg{width:22px;height:22px}
+.feat ul{margin:4px 0 0;padding-left:18px;color:var(--ink-2);font-size:.93rem;display:grid;gap:3px}
+.feat .tag{font:600 .7rem/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+
+/* compare */
+.compare{overflow-x:auto;border:1px solid var(--deep-line);border-radius:var(--r)}
+.compare table{width:100%;border-collapse:collapse;min-width:640px}
+.compare th,.compare td{padding:14px 18px;text-align:left;border-bottom:1px solid var(--deep-line);vertical-align:top}
+.compare thead th{font:600 .75rem/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--deep-2)}
+.compare table{color:var(--deep-ink);font:inherit}
+.compare td:first-child{font-weight:700;width:26%;color:var(--deep-ink)}
+.compare td.us{color:var(--deep-ink)}
+.compare td.them{color:var(--deep-2)}
+.compare tr:last-child td{border-bottom:0}
+
+/* roles */
+.roles{display:grid;grid-template-columns:260px 1fr;gap:28px;align-items:start}
+@media (max-width:820px){.roles{grid-template-columns:1fr}}
+.tabs{display:grid;gap:6px}
+@media (max-width:820px){.tabs{display:flex;overflow-x:auto;padding-bottom:4px}}
+.tab{appearance:none;text-align:left;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:12px 14px;font:700 .98rem/1.2 var(--f-body);cursor:pointer;white-space:nowrap}
+.tab small{display:block;font-weight:400;color:var(--ink-3);font-size:.8rem;margin-top:3px}
+.tab[aria-selected="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.tab[aria-selected="true"] small{color:var(--on-accent);opacity:.85}
+.panel{background:var(--bg);border:1px solid var(--line);border-radius:var(--r);padding:28px;display:grid;gap:18px;min-width:0}
+.panel .quote{font:600 1.35rem/1.35 var(--f-display);text-wrap:balance}
+.panel ol{margin:0;padding-left:20px;display:grid;gap:8px;color:var(--ink-2)}
+.panel ol b{color:var(--ink)}
+
+/* safety */
+.rules{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media (max-width:700px){.rules{grid-template-columns:1fr}}
+.rule{display:grid;grid-template-columns:auto 1fr;gap:14px;padding:18px 20px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);align-items:start}
+.rule .x{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:var(--emerg-soft);color:var(--emerg)}
+.rule.y .x{background:var(--ok-soft);color:var(--ok)}
+
+/* shift timeline */
+.shift{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border-top:2px solid var(--line);margin-top:8px}
+@media (max-width:860px){.shift{grid-template-columns:1fr;border-top:0;border-left:2px solid var(--line)}}
+.step{padding:20px 18px 0 0;position:relative;display:grid;gap:6px;align-content:start}
+.step::before{content:"";position:absolute;top:-7px;left:0;width:12px;height:12px;border-radius:50%;background:var(--accent);border:3px solid var(--bg)}
+.step time{font:600 .8rem/1 var(--f-mono);color:var(--accent)}
+@media (max-width:860px){.step{padding:0 0 22px 22px}.step::before{top:4px;left:-7px}}
+
+/* plans */
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+@media (max-width:900px){.plans{grid-template-columns:1fr}}
+.plan{display:grid;gap:14px;align-content:start;padding:28px;border-radius:var(--r);border:1px solid var(--line);background:var(--bg)}
+.plan.hot{border:2px solid var(--accent);background:var(--surface);box-shadow:var(--shadow)}
+.plan .size{font:600 .78rem/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.plan ul{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:.95rem}
+.plan li::before{content:"✓";color:var(--accent);font-weight:700;margin-right:8px}
+.plan .btn{margin-top:6px}
+
+/* demo form */
+.book{display:grid;grid-template-columns:.9fr 1.1fr;gap:40px;align-items:start}
+@media (max-width:900px){.book{grid-template-columns:1fr}}
+.agenda{display:grid;gap:14px;margin-top:22px}
+.agenda li{display:grid;grid-template-columns:62px 1fr;gap:12px;align-items:baseline}
+.agenda time{font:600 .82rem/1 var(--f-mono);color:var(--deep-2)}
+.agenda ol{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+form.card{background:var(--surface);color:var(--ink);border-radius:18px;padding:28px;display:grid;gap:16px;box-shadow:var(--shadow)}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:560px){.fields{grid-template-columns:1fr}}
+.field{display:grid;gap:6px;min-width:0}
+.field.full{grid-column:1/-1}
+.field span{font-weight:700;font-size:.9rem}
+.field span i{font-style:normal;color:var(--ink-3);font-weight:400}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:.7em .8em;width:100%}
+textarea{min-height:90px;resize:vertical}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
+.checks{display:flex;flex-wrap:wrap;gap:8px}
+.checks label{display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:999px;padding:6px 12px;font-size:.88rem;cursor:pointer;background:var(--bg)}
+.checks input{width:auto;accent-color:var(--accent)}
+.checks label:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.err{color:var(--emerg);font-size:.9rem;min-height:1.2em}
+.done{display:grid;gap:12px;text-align:left}
+.done .big{font:700 1.5rem/1.2 var(--f-display)}
+.copybox{font:.85rem/1.5 var(--f-mono);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;white-space:pre-wrap;word-break:break-word}
+
+/* faq + footer */
+.faq{display:grid;gap:10px;max-width:820px}
+details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+summary{cursor:pointer;font-weight:700;list-style:none;display:flex;justify-content:space-between;gap:12px}
+summary::after{content:"+";color:var(--accent);font-weight:700}
+details[open] summary::after{content:"–"}
+details p{margin-top:10px;color:var(--ink-2)}
+footer{background:var(--deep);color:var(--deep-2);padding-block:48px 32px;font-size:.92rem}
+footer .cols{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:28px}
+@media (max-width:760px){footer .cols{grid-template-columns:1fr 1fr}}
+footer h4{color:var(--deep-ink);font:700 .95rem/1 var(--f-body);margin:0 0 12px}
+footer a{color:var(--deep-2);text-decoration:none;display:block;padding-block:3px}
+footer a:hover{color:var(--deep-ink)}
+footer .legal{border-top:1px solid var(--deep-line);margin-top:32px;padding-top:18px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+footer .logo{color:var(--deep-ink)}
+
+/* owner inbox */
+#inbox{display:none}
+#inbox.on{display:block}
+.req{display:grid;grid-template-columns:1fr auto;gap:6px 16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.req b{font-size:1.02rem}
+.req .meta{color:var(--ink-2);font-size:.9rem}
+.req time{font:600 .8rem/1 var(--f-mono);color:var(--ink-3)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---- homepage v2 ---- */
+.rswitch{display:flex;gap:4px;margin-left:8px;flex-wrap:wrap}
+.rswitch button{appearance:none;border:0;background:transparent;color:var(--ink-2);font:700 .78rem/1 var(--f-body);padding:6px 10px;border-radius:99px;cursor:pointer}
+.rswitch button[aria-selected="true"]{background:var(--accent);color:var(--on-accent)}
+.board-body{min-height:330px}
+.rb-h{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.rb-h b{font-family:var(--f-display);font-size:1.05rem}
+.rb-chip{font:600 .72rem/1 var(--f-mono);padding:5px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent-2)}
+.rb-list{display:grid;gap:8px}
+.rb-item{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:9px 12px;border-radius:10px;border:1px solid var(--line);font-size:.88rem}
+.rb-item .d{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.rb-item.t3{background:var(--emerg-soft);border-color:transparent}.rb-item.t3 .d{background:var(--emerg)}
+.rb-item.t2 .d{background:var(--attn)}
+.rb-item small{color:var(--ink-3)}
+.rb-say{border:1px dashed var(--accent);border-radius:10px;padding:10px 12px;font-size:.85rem;background:var(--accent-soft)}
+.rb-say b{font:600 .7rem/1 var(--f-mono);letter-spacing:.06em;color:var(--accent);display:block;margin-bottom:4px}
+.strip{background:var(--deep);color:var(--deep-ink);padding-block:22px}
+.strip-in{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.strip-in div{display:grid;gap:2px}
+.strip-in b{font:750 1.7rem/1 var(--f-display)}
+.strip-in span{color:var(--deep-2);font-size:.9rem}
+@media (max-width:700px){.strip-in{grid-template-columns:repeat(2,1fr)}}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+@media (max-width:900px){.split{grid-template-columns:1fr}}
+.qs{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.qs button{appearance:none;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:8px 14px;font:700 .9rem var(--f-body);cursor:pointer}
+.qs button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-2)}
+.phone{max-width:400px;width:100%;justify-self:center;background:var(--surface);border:1px solid var(--line);border-radius:28px;box-shadow:var(--shadow);overflow:hidden}
+.phone-top{display:flex;gap:8px;align-items:center;padding:14px 18px;font-weight:700;font-size:.9rem;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.pdot{width:9px;height:9px;border-radius:50%;background:var(--ok)}
+.convo{display:grid;gap:10px;padding:16px;min-height:280px;align-content:start}
+.msg{max-width:88%;padding:10px 12px;border-radius:14px;font-size:.92rem;line-height:1.45}
+.msg.ai{background:var(--accent-soft);border-bottom-left-radius:4px}
+.msg.me{background:var(--surface-2);justify-self:end;border-bottom-right-radius:4px}
+.msg.typing{opacity:.6}
+.phone-in{display:flex;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+.phone-in .mic{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff}
+.mods{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+@media (max-width:960px){.mods{grid-template-columns:1fr}}
+.mod-col{display:grid;gap:10px;align-content:start}
+.col-h{font:600 .8rem/1 var(--f-mono)!important;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
+.mod{display:grid;gap:4px;padding:14px 16px;border-radius:12px;background:var(--surface);border:1px solid var(--line);text-decoration:none;color:inherit;transition:border-color .15s}
+.mod:hover{border-color:var(--accent)}
+.mod span{color:var(--ink-2);font-size:.9rem}
+.fixes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media (max-width:900px){.fixes{grid-template-columns:1fr}}
+.fix{display:grid;gap:8px;padding:18px;border-radius:var(--r);background:var(--bg);border:1px solid var(--line)}
+.fix s{color:var(--ink-3);text-decoration-color:var(--emerg)}
+.fix b{font-size:1rem}
+.flow{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:f}
+.flow li{counter-increment:f;display:grid;grid-template-columns:auto 1fr;gap:4px 14px;padding:16px 18px;border:1px solid var(--deep-line);border-radius:var(--r)}
+.flow li::before{content:counter(f);grid-row:span 2;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--deep-ink);color:var(--deep);font-weight:700}
+.flow b{font-family:var(--f-display);font-size:1.1rem}
+.flow span{color:var(--deep-2);font-size:.95rem}
+.compare.light{border-color:var(--line)}
+.compare.light table{color:var(--ink)}
+.compare.light th{color:var(--ink-3)!important}
+.compare.light th,.compare.light td{border-color:var(--line)}
+.compare.light td:first-child{color:var(--ink)}
+.compare.light td:nth-child(3){color:var(--ink-2)}
+
+/* calmer v3 */
+section{padding-block:96px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:28px 40px}
+@media (max-width:820px){.tiles{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){.tiles{grid-template-columns:1fr}}
+.tile{display:grid;gap:6px;padding-top:16px;border-top:2px solid var(--accent)}
+.tile b{font:650 1.15rem/1.2 var(--f-display)}
+.tile span{color:var(--ink-2)}
+.narrow{max-width:760px;text-align:left}
+.board-body{min-height:0}
+.rb-list .rb-item:nth-child(n+4){display:none}
+.facet{opacity:.55}
+.f3{display:none}
+.hero{padding-block:72px 88px}
+.panel ol{gap:10px}
+
+.more summary{cursor:pointer;font-weight:700;color:var(--accent);font-size:.92rem}
+</style>
+
+
+
+<header class="nav"><div class="wrap">
+  <a class="logo" href="#top" aria-label="Facet Care home">
+    <svg class="gem" viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,2 30,12 16,30 2,12" fill="var(--accent)"/><polygon points="16,2 22,12 16,30 10,12" fill="var(--accent-2)"/><polygon points="2,12 30,12 22,12 16,2 10,12" fill="var(--deep-2)" opacity=".55"/></svg>
+    Facet Care
+  </a>
+  <nav class="links" aria-label="Main">
+    <a href="#roles">Who it's for</a><a href="#platform">Features</a><a href="#plans">Plans</a>
+  </nav>
+  <div class="cta">
+    <a class="btn ghost" href="https://claude.ai/artifact/DC5XFHxTAcFbcLDNMAKYa5" target="_blank" rel="noopener">Sign in</a>
+    <a class="btn pri" href="#book">Book a demo</a>
+  </div>
+</div></header>
+
+<main id="top">
+<section class="hero"><div class="wrap">
+  <div class="hero-copy">
+    <span class="eyebrow">The AI co-pilot for nursing homes</span>
+    <h1>Every role sees its own shift. Nobody misses what matters.</h1>
+    <p class="lede">An AI co-pilot that shows each person in your nursing home only the work that belongs to them, and talks them through it.</p>
+    <div class="actions">
+      <a class="btn pri" href="#book">Book a 30-minute demo</a>
+      <a class="btn ghost" href="https://claude.ai/artifact/DC5XFHxTAcFbcLDNMAKYa5" target="_blank" rel="noopener">Try the live demo ↗</a>
+    </div>
+    <div class="trust"><span>Nurses make every clinical decision</span><span>Works alongside your EHR</span></div>
+  </div>
+  <div class="stage" aria-label="Preview of Facet Care for different roles, using fictional data">
+    <div class="facet f1"></div><div class="facet f2"></div><div class="facet f3"></div>
+    <div class="board">
+      <div class="board-top"><div class="dot3"><i></i><i></i><i></i></div><div class="rswitch" role="tablist" aria-label="Preview a role" id="rswitch"></div><span class="live">LIVE</span></div>
+      <div class="board-body" id="rboard"></div>
+    </div>
+  </div>
+</div></section>
+
+<section id="copilot"><div class="wrap split">
+  <div class="sec-head" style="margin:0">
+    <span class="eyebrow">A co-pilot that talks</span>
+    <h2>Ask out loud. Get the answer for your shift.</h2>
+    <p class="lede">It greets you at clock-in, warns you before each med pass and speaks up the moment a resident needs you.</p>
+    <div class="qs" id="qs"></div>
+  </div>
+  <div class="phone" aria-label="Example co-pilot conversation, fictional">
+    <div class="phone-top"><span class="pdot"></span>Facet co-pilot · Ruby Hall</div>
+    <div class="convo" id="convo"></div>
+    <div class="phone-in"><span class="mic">🎙</span><span class="faint">Ask: what should I do now?</span></div>
+  </div>
+</div></section>
+
+<section class="band-alt" id="roles"><div class="wrap">
+  <div class="sec-head"><span class="eyebrow">Who it's for</span><h2>Built around job descriptions</h2></div>
+  <div class="roles">
+    <div class="tabs" role="tablist" aria-label="Roles" id="tabs"></div>
+    <div class="panel" role="tabpanel" id="rolepanel" aria-live="polite"></div>
+  </div>
+</div></section>
+
+<section id="platform"><div class="wrap">
+  <div class="sec-head"><span class="eyebrow">Everything included</span><h2>One system. No add-ons.</h2></div>
+  <div class="tiles">
+    <div class="tile"><b>Med pass</b><span>Priority order, barcode scan, five rights.</span></div>
+    <div class="tile"><b>Admissions</b><span>Med reconciliation and a starter care plan.</span></div>
+    <div class="tile"><b>Predicted risk</b><span>Falls, rehospitalization and infections, early.</span></div>
+    <div class="tile"><b>Wounds and UDAs</b><span>Due dates, measurements, healing trends.</span></div>
+    <div class="tile"><b>Morning Meeting</b><span>The 24-hour report, ready when you arrive.</span></div>
+    <div class="tile"><b>Your team</b><span>Messages, open shifts, training, kudos.</span></div>
+  </div>
+</div></section>
+
+<section class="band-deep" id="pcc"><div class="wrap narrow">
+  <span class="eyebrow">Works with your EHR</span>
+  <h2 style="margin-top:14px">Keep PointClickCare. Add the co-pilot.</h2>
+  <p class="lede" style="margin-top:14px">Your record stays where it is. Facet Care adds the priorities, alerts and team tools on top. <span class="muted">PCC connection in development.</span></p>
+</div></section>
+
+<section class="band-alt" id="plans"><div class="wrap">
+  <div class="sec-head"><span class="eyebrow">Plans</span><h2>One per-bed price. No add-on modules.</h2><p class="lede">Every feature in every plan. We quote after a short demo.</p></div>
+  <div class="plans">
+    <div class="plan"><span class="size">Up to 60 beds</span><h3>Essentials</h3><ul><li>Role-based Command Center and voice co-pilot</li><li>Admissions, eMAR with barcode med pass</li><li>UDAs, wound care, infection surveillance</li><li>Messages, open shifts, training</li></ul><a class="btn ghost" href="#book">Get a quote</a></div>
+    <div class="plan hot"><span class="size">60–200 beds · Most chosen</span><h3>Clinical AI</h3><p class="muted small">Everything in Essentials plus the AI layer that saves nurses the most time.</p><ul><li>Everything in Essentials</li><li>Predicted risk and Morning Meeting report</li><li>MDS &amp; PDPM readiness, documentation checker</li><li>Survey Ready, QAPI and analytics</li></ul><a class="btn pri" href="#book">Book a demo</a></div>
+    <div class="plan"><span class="size">Multi-facility</span><h3>Enterprise</h3><ul><li>Cross-facility analytics</li><li>Custom templates and protocols</li><li>PointClickCare co-pilot connection (in development)</li><li>Dedicated success manager</li></ul><a class="btn ghost" href="#book">Talk to us</a></div>
+  </div>
+</div></section>
+
+<section class="band-deep" id="book"><div class="wrap book">
+  <div>
+    <span class="eyebrow">Book a demo</span>
+    <h2 style="margin-top:14px">See your next shift in Facet Care</h2>
+    <p class="lede" style="margin-top:14px">30 minutes, on a fictional facility, shown from your role.</p>
+    
+  </div>
+  <form class="card" id="demoform" novalidate>
+    <div id="formbody" style="display:grid;gap:16px">
+      <div><h3>Request your demo</h3><p class="muted small">We'll reply within one business day to set a time.</p></div>
+      <div class="fields">
+        <label class="field"><span>Full name</span><input id="f-name" autocomplete="name" required></label>
+        <label class="field"><span>Work email</span><input id="f-email" type="email" autocomplete="email" required></label>
+        <label class="field"><span>Your role</span><select id="f-role" required><option value="">Choose…</option><option>Administrator / Executive Director</option><option>Director of Nursing</option><option>ADON / Unit Manager</option><option>Staff nurse (RN/LPN)</option><option>MDS / Compliance</option><option>Owner / Operator</option><option>Other</option></select></label>
+        <label class="field"><span>Facility name</span><input id="f-fac" autocomplete="organization" required></label>
+        <label class="field"><span>Licensed beds</span><select id="f-beds" required><option value="">Choose…</option><option>Under 60</option><option>60–120</option><option>121–200</option><option>200+ or multiple buildings</option></select></label>
+        <details class="field full more"><summary>Add more details (optional)</summary><div class="fields" style="margin-top:12px">
+        <label class="field"><span>Phone <i>(optional)</i></span><input id="f-phone" type="tel" autocomplete="tel"></label>
+        <label class="field"><span>State</span><input id="f-state" maxlength="20" placeholder="e.g. Ohio"></label>
+        <label class="field"><span>Current EHR <i>(optional)</i></span><input id="f-ehr" placeholder="e.g. paper, PointClickCare"></label>
+        <div class="field full"><span>Most interested in</span><div class="checks" id="f-int">
+          <label><input type="checkbox" value="Med pass">Med pass</label><label><input type="checkbox" value="AI charting">AI charting</label><label><input type="checkbox" value="Early warning">Early warning</label><label><input type="checkbox" value="Survey readiness">Survey readiness</label><label><input type="checkbox" value="Admissions">Admissions</label><label><input type="checkbox" value="Wound and infection">Wound and infection</label><label><input type="checkbox" value="Staffing and open shifts">Staffing</label><label><input type="checkbox" value="Works with PCC">Works with PCC</label>
+        </div></div>
+        </div></details>
+        <label class="field full"><span>Anything we should know? <i>(optional)</i></span><textarea id="f-notes" placeholder="Best times, number of buildings, go-live date…"></textarea></label>
+      </div>
+      <div class="err" id="f-err" role="alert"></div>
+      <button class="btn pri" type="submit" id="f-submit">Request my demo</button>
+      <p class="faint small">Please don't include resident or patient information in this form.</p>
+    </div>
+    <div class="done" id="formdone" hidden></div>
+  </form>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <div class="sec-head"><span class="eyebrow">FAQ</span><h2>Questions facilities ask first</h2></div>
+  <div class="faq">
+    <details><summary>Do we have to leave PointClickCare?</summary><p>No. Facet Care is designed to run alongside PCC as a co-pilot through PCC's official developer program, so PCC stays your record. That connection is in development; until then you can pilot Facet Care on its own.</p></details>
+    <details><summary>Does the AI give medical orders or write notes on its own?</summary><p>No. AI never prescribes, changes doses, discontinues medications, marks a dose as given or signs a note. It drafts, ranks, reminds and checks. A licensed nurse reviews and decides.</p></details>
+    <details><summary>Can we try it before talking to sales?</summary><p>Yes. The live demo runs on a fictional facility called Gemstone Gardens with four halls and 79 residents. Tap any demo account to sign in, then press Tour.</p></details>
+  </div>
+</div></section>
+
+<section class="band-alt" id="inbox"><div class="wrap">
+  <div class="sec-head"><span class="eyebrow">Owner only</span><h2>Demo requests</h2><p class="muted">Only you can see this list. Visitors see their own request only.</p></div>
+  <div id="reqlist"><p class="muted">No demo requests yet. New requests from the form above will appear here.</p></div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <div class="cols">
+    <div style="display:grid;gap:12px;align-content:start"><span class="logo"><svg class="gem" viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,2 30,12 16,30 2,12" fill="var(--accent)"/><polygon points="16,2 22,12 16,30 10,12" fill="var(--accent-2)"/></svg>Facet Care</span><p>The calm, AI-assisted EHR for skilled nursing and long-term care.</p></div>
+    <div><h4>Platform</h4><a href="#platform">Features</a><a href="#pcc">Works with PCC</a><a href="#faq">FAQ</a><a href="#plans">Plans</a></div>
+    <div><h4>Who it's for</h4><a href="#roles">DON and ADON</a><a href="#roles">RNs and LPNs</a><a href="#roles">Med techs and STNAs</a><a href="#roles">Administrators</a></div>
+    <div><h4>Get started</h4><a href="#book">Book a demo</a><a href="https://claude.ai/artifact/DC5XFHxTAcFbcLDNMAKYa5" target="_blank" rel="noopener">Live demo ↗</a><a href="#faq">FAQ</a></div>
+  </div>
+  <div class="legal"><span>© <span id="yr">2026</span> Facet Care</span><span>Demonstration product. All residents shown are fictional.</span></div>
+</div></footer>
+
+<script>
+const ROLES = [
+  { id: "don", name: "DON / ADON", sub: "Whole building", quote: "See every hall's risk before morning meeting, and the decisions waiting on you.", items: [["Needs your decision", "emergencies, staff concerns, shift approvals and survey risks in one list"], ["Hall by hall", "census, late doses, overdue tasks and who's on duty"], ["Predicted risk", "rehospitalization, falls and infection clusters across the building"], ["Morning Meeting", "the 24-hour report, ready when you walk in"]] },
+  { id: "rn", name: "RN · charge nurse", sub: "Assess, plan, supervise", quote: "Know who needs an RN assessment, which admissions are due, and which care plans don't match the chart.", items: [["RN responsibilities", "changes in condition, 72-hour admissions, 14-day care-plan reviews"], ["Care plan suggestions", "problems the chart supports but the plan is missing"], ["Guided admissions", "med rec with allergy checks and tasks created for you"], ["Resident summary", "ask the co-pilot about anyone's week"]] },
+  { id: "lpn", name: "LPN", sub: "Hall nurse", quote: "Your residents, your pass, your notes, and one tap to get the RN.", items: [["Do this now", "ranked by clinical priority, then time"], ["Pass Planner and eMAR", "barcode scan and the five rights every dose"], ["Escalate to RN", "creates an urgent task and a hall message"], ["Documentation checker", "catches what surveyors look for before you sign"]] },
+  { id: "medtech", name: "Med tech", sub: "Med cart", quote: "A med pass that stops mistakes before they happen.", items: [["Pass Planner", "time-critical doses first"], ["Scan-to-give", "wrong resident or wrong med blocks the dose"], ["Witness for high-alert drugs", "second-person PIN for insulin, opioids and anticoagulants"], ["PRN follow-up", "reminders at the right time"]] },
+  { id: "stna", name: "STNA", sub: "Direct care", quote: "Who needs turning, who gets a shower, and a button to tell the nurse.", items: [["My residents", "care cards with mobility, diet and toileting"], ["Turns and showers", "tick boxes with overdue flags"], ["Report to your nurse", "falls, skin changes, pain and refused meals in one tap"], ["No medication screens", "only what an STNA needs"]] },
+  { id: "admin", name: "Administrator", sub: "Operations", quote: "Census, staffing, compliance and quality in one view, without opening a chart.", items: [["Occupancy and payer mix", "by hall, from face sheets"], ["Staffing", "open shifts and approvals"], ["Survey Ready and QAPI", "risk and progress against goals"], ["Training compliance", "who's due for which in-service"]] },
+];
+const tabs = document.getElementById("tabs"), panel = document.getElementById("rolepanel");
+function showRole(id) {
+  const r = ROLES.find(x => x.id === id);
+  tabs.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.id === id ? "true" : "false"));
+  panel.innerHTML = `<span class="eyebrow">${r.name}</span><p class="quote">${r.quote}</p><ol>${r.items.map(([a, b]) => `<li><b>${a}:</b> ${b}</li>`).join("")}</ol><div><a class="btn pri" href="#book">See it for your role</a></div>`;
+}
+tabs.innerHTML = ROLES.map(r => `<button class="tab" role="tab" data-id="${r.id}" aria-selected="false">${r.name}<small>${r.sub}</small></button>`).join("");
+tabs.addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) showRole(b.dataset.id); });
+showRole("don");
+
+// hero role preview (fictional data)
+const PREV = {
+  DON: { h: "Good morning, Monique", chip: "Facility · 79 residents", items: [[3, "Room 102-A · SpO₂ 85%, NEWS2 9", "Review"], [2, "Evening STNA call-off on Diamond", "Staff it"], [1, "2 pickup requests to approve", "Approve"], [1, "Survey risk: unsigned note, Emerald", "Fix"]], say: "Diamond Hall needs you most: 2 urgent residents and 8 overdue tasks." },
+  RN: { h: "Good morning, Grace", chip: "Charge nurse · Ruby Hall", items: [[3, "Assess Pearl Langdon · BG 52", "Go"], [2, "Admission 72 h: care plan due", "Open"], [1, "Care plan missing: fall risk, 2 residents", "Review"], [0, "8:00 pass · 18 of 26 given", "Go"]], say: "Start with Pearl Langdon in 101-A. Blood sugar is 52." },
+  "Med tech": { h: "Good morning, Corinne", chip: "Med cart · Sapphire", items: [[2, "8:00 pass · 4 doses past window", "Go"], [1, "Insulin: BG check first, 3 residents", "Go"], [1, "PRN follow-up due · oxycodone 9:10", "Chart"], [0, "Narcotic count signed", "✓"]], say: "Heads up: the 12:00 pass starts in 15 minutes. 21 doses." },
+  STNA: { h: "Good morning, Jordan", chip: "Direct care · Ruby Hall", items: [[2, "Turns due now · 6 residents", "Go"], [1, "Showers today · 2 of 7 done", "Go"], [1, "Nurse is watching 101-A closely", "Info"], [0, "Report a change to your nurse", "Tap"]], say: "You have 6 turns due now. Start with 101-A and 101-B." },
+};
+const rs = document.getElementById("rswitch"), rb = document.getElementById("rboard"); let cur = "DON", auto = true;
+function drawRole(k) { cur = k; const P = PREV[k];
+  rs.querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.k === k ? "true" : "false"));
+  rb.innerHTML = `<div class="rb-h"><b>${P.h}</b><span class="rb-chip">${P.chip}</span></div><div class="rb-list">${P.items.map(([t, l, a]) => `<div class="rb-item t${t}"><span class="d"></span><span>${l}</span><small>${a}</small></div>`).join("")}</div><div class="rb-say"><b>CO-PILOT SAYS</b>“${P.say}”</div><div class="faint small">Fictional demonstration data.</div>`; }
+rs.innerHTML = Object.keys(PREV).map(k => `<button role="tab" data-k="${k}" aria-selected="false">${k}</button>`).join("");
+rs.addEventListener("click", e => { const b = e.target.closest("button"); if (b) { auto = false; drawRole(b.dataset.k); } });
+drawRole("DON");
+const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (false) setInterval(() => { if (!auto) return; const ks = Object.keys(PREV); drawRole(ks[(ks.indexOf(cur) + 1) % ks.length]); }, 4500);
+
+// co-pilot conversation samples
+const QA = [
+  ["Am I behind?", "You're a little behind. The 8:00 pass has 4 doses past their window, starting with room 104-B. Take them one at a time."],
+  ["What happened with Mr. Garber this week?", "Bernard Garber, 102-A: oxygen 85% and breathing rate 30 this morning, NEWS2 9. Temp up to 100.9. New antibiotic order pending. Last note: provider notification in progress."],
+  ["Who needs turning?", "Turns due now: 101-A, 101-B, 102-A, 103-B. Then showers for 105-A and 106-B."],
+];
+const qs = document.getElementById("qs"), cv = document.getElementById("convo");
+function ask(i) { const [q, a] = QA[i]; qs.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-pressed", j === i ? "true" : "false"));
+  cv.innerHTML = `<div class="msg ai">Good morning, Grace. You have 22 residents on Ruby Hall. Two need you first: Pearl Langdon and Bernard Garber.</div><div class="msg me">${q}</div><div class="msg ai">${a}</div>`; }
+qs.innerHTML = QA.map(([q], i) => `<button type="button" data-i="${i}" aria-pressed="false">${q}</button>`).join("");
+qs.addEventListener("click", e => { const b = e.target.closest("button"); if (b) ask(+b.dataset.i); });
+ask(0);
+document.getElementById("yr").textContent = new Date().getFullYear();
+
+// ---- demo requests ----
+const $ = id => document.getElementById(id);
+let db = null, user = null, myId = null;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function formData() {
+  return {
+    name: $("f-name").value.trim(), email: $("f-email").value.trim(), phone: $("f-phone").value.trim(),
+    role: $("f-role").value, facility: $("f-fac").value.trim(), beds: $("f-beds").value, state: $("f-state").value.trim(),
+    ehr: $("f-ehr").value.trim(), interests: [...document.querySelectorAll("#f-int input:checked")].map(i => i.value),
+    notes: $("f-notes").value.trim().slice(0, 2000),
+  };
+}
+function validate(d) {
+  if (!d.name) return ["f-name", "Enter your full name."];
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) return ["f-email", "Enter a work email like name@facility.com."];
+  if (!d.role) return ["f-role", "Choose your role."];
+  if (!d.facility) return ["f-fac", "Enter your facility name."];
+  if (!d.beds) return ["f-beds", "Choose your licensed bed count."];
+  return null;
+}
+function summary(d) {
+  return `Facet Care demo request\nName: ${d.name}\nEmail: ${d.email}${d.phone ? "\nPhone: " + d.phone : ""}\nRole: ${d.role}\nFacility: ${d.facility} (${d.beds} beds${d.state ? ", " + d.state : ""})${d.ehr ? "\nCurrent EHR: " + d.ehr : ""}${d.interests.length ? "\nInterested in: " + d.interests.join(", ") : ""}${d.notes ? "\nNotes: " + d.notes : ""}`;
+}
+function showDone(d, saved) {
+  $("formbody").hidden = true; const done = $("formdone"); done.hidden = false;
+  done.innerHTML = saved
+    ? `<span class="eyebrow">Request received</span><p class="big">Thanks, ${esc(d.name.split(" ")[0])}. We'll be in touch within one business day.</p><p class="muted">While you wait, try the live demo: tap any demo account to sign in, then start the guided tour.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn pri" href="https://claude.ai/artifact/DC5XFHxTAcFbcLDNMAKYa5" target="_blank" rel="noopener">Open the live demo ↗</a><button type="button" class="btn ghost" id="again">Edit my request</button></div>`
+    : `<span class="eyebrow">Almost done</span><p class="big">We couldn't send this from your browser.</p><p class="muted">Copy your request below and send it to the Facet Care team.</p><div class="copybox" id="copytext">${esc(summary(d))}</div><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn pri" id="copybtn">Copy request</button><button type="button" class="btn ghost" id="again">Back to the form</button></div>`;
+  const a = $("again"); if (a) a.onclick = () => { done.hidden = true; $("formbody").hidden = false; };
+  const c = $("copybtn"); if (c) c.onclick = () => {
+    const t = summary(d);
+    navigator.clipboard.writeText(t).then(() => { c.textContent = "Copied"; }).catch(() => { const r = document.createRange(); r.selectNodeContents($("copytext")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); c.textContent = "Selected: press Ctrl+C"; });
+  };
+}
+$("demoform").addEventListener("submit", async e => {
+  e.preventDefault();
+  const d = formData(), bad = validate(d);
+  $("f-err").textContent = "";
+  if (bad) { $("f-err").textContent = bad[1]; $(bad[0]).focus(); return; }
+  const btn = $("f-submit"); btn.disabled = true; btn.textContent = "Sending…";
+  let saved = false;
+  try {
+    if (db && myId) { await db.doc("demo_requests/" + myId).set({ ...d, ts: Date.now() }); saved = true; }
+  } catch (err) { console.warn(err); }
+  btn.disabled = false; btn.textContent = "Request my demo";
+  showDone(d, saved);
+});
+
+function renderInbox(docs) {
+  const list = $("reqlist");
+  if (!docs.length) { list.innerHTML = `<p class="muted">No demo requests yet. New requests from the form above will appear here.</p>`; return; }
+  docs.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  list.innerHTML = docs.map(r => `<div class="req"><div><b>${esc(r.name)} · ${esc(r.role)}</b><div class="meta">${esc(r.facility)} · ${esc(r.beds)} beds${r.state ? " · " + esc(r.state) : ""}${r.ehr ? " · now on " + esc(r.ehr) : ""}</div><div class="meta">${esc(r.email)}${r.phone ? " · " + esc(r.phone) : ""}</div>${(r.interests || []).length ? `<div class="meta">Interested in: ${esc(r.interests.join(", "))}</div>` : ""}${r.notes ? `<div class="meta">“${esc(r.notes)}”</div>` : ""}</div><time>${r.ts ? new Date(r.ts).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""}</time></div>`).join("");
+}
+
+(async () => {
+  if (!window.claude || !window.claude.use) return;
+  try {
+    [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+    if (user) myId = await user.id();
+    if (db && myId) {
+      try { const mine = await db.doc("demo_requests/" + myId).get(); const m = mine && (mine.data ? mine.data() : mine); if (m && m.email) {
+        ["name","email","phone","role","state","ehr","notes"].forEach(k => { const el = $("f-" + k); if (el && m[k]) el.value = m[k]; });
+        if (m.facility) $("f-fac").value = m.facility; if (m.beds) $("f-beds").value = m.beds;
+        document.querySelectorAll("#f-int input").forEach(i => i.checked = (m.interests || []).includes(i.value));
+      } } catch {}
+    }
+    if (db && user && await user.isOwner()) {
+      $("inbox").classList.add("on");
+      db.collection("demo_requests").onSnapshot(snap => {
+        const docs = (snap.docs || []).map(x => (x.data ? x.data() : x));
+        renderInbox(docs);
+      }, err => { $("reqlist").innerHTML = `<p class="muted">Couldn't load requests right now. Reload the page to try again.</p>`; });
+    }
+  } catch (e) { console.warn(e); }
+})();
+</script>

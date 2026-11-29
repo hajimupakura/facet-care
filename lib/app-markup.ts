@@ -1,0 +1,1 @@
+export const APP_MARKUP = "<div id=\"app\"><div class=\"loading\">Loading Facet Care\u2026</div></div>\n<div id=\"modal\"></div>\n<div id=\"drawer\"></div>\n<div class=\"toasts\" id=\"toasts\" aria-live=\"polite\"></div>";
