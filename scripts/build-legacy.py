@@ -29,6 +29,40 @@ def recolor(s):
     s = re.sub(r"#[0-9a-fA-F]{6}\b", lambda m: PAL.get(m.group(0).lower(), m.group(0)), s)
     for a, b in RGBA.items(): s = s.replace(a, b)
     return s
+# Editorial palette (navy, slate blue, warm beige) applied on top of the first pass.
+ED = {
+ "#f4f5fa":"#f5f2ed","#eceef6":"#edf1f6","#1a1f36":"#172b49","#4b5270":"#526071","#7a819c":"#74808f","#e0e3ee":"#dce2e9",
+ "#3d4fd6":"#42658c","#e7eafc":"#e6edf5","#2c3aa8":"#172b49","#4c5fe0":"#42658c","#e9ecfb":"#f0ebe2","#5f6682":"#657184","#edeff5":"#eef1f4",
+ "#0e1020":"#0f1826","#151830":"#162235","#1c203c":"#1d2c44","#e6e8f5":"#e8edf4","#a7acc8":"#a9b6c8","#8086a6":"#8090a6","#272c4a":"#2a3a55",
+ "#8c9bff":"#8fb0d6","#0b0f2e":"#0c1626","#1e2452":"#1f3350","#aab5ff":"#b5cdea","#7286ff":"#7fa3cc","#1a1f45":"#1a2a40","#9aa0bd":"#9aa8bb","#1f233c":"#1c2a3f",
+ "#141a3d":"#172b49","#b3bbe6":"#c3cfdf","#eef0fc":"#ffffff","#090b1a":"#0b1320","#9aa3d6":"#9fb0c8",
+ "#7f8cff":"#c5ab83","#c9d0ff":"#e4d4b9","#0b0f2a":"#13243c","#2a2f6b":"#223957",
+}
+ED_RGBA = {"238,240,252":"255,255,255","230,232,245":"232,237,244","26,31,54":"23,43,73","179,187,230":"195,207,223"}
+def editorial(s):
+    s = s.replace("linear-gradient(135deg,#7f8cff,#3d4fd6)", "linear-gradient(135deg,#c5ab83,#8b7351)")
+    s = s.replace("linear-gradient(135deg,#2d5bd7,#c8264e)", "linear-gradient(135deg,#e4d4b9,#8b7351)").replace("linear-gradient(135deg,#2d5bd7,#0f9d6b)", "linear-gradient(135deg,#e4d4b9,#8b7351)")
+    s = re.sub(r"#[0-9a-fA-F]{6}\b", lambda m: ED.get(m.group(0).lower(), m.group(0)), s)
+    for a, b in ED_RGBA.items(): s = s.replace(a, b)
+    return s
+ED_CSS = """
+/* ===== Editorial look: serif headings, squared corners, navy and warm beige ===== */
+:root{--f-display:Georgia,"Times New Roman",serif;--f-body:Arial,Helvetica,sans-serif;--r:6px}
+h1,h2,.ms-greet h1,.page-head h1{font-weight:400;letter-spacing:-.01em}
+h3{font-family:var(--f-body);font-weight:600}
+.btn,.btn.sm,.seg,.seg button,.chips-row .chip{border-radius:4px}
+.panel,.ms-hero,.pc,.pulse-h,.stat,.tile{border-radius:6px}
+.btn.pri{background:#172b49;color:#fff}
+.top .brand b,.brand b{font-family:var(--f-display);font-weight:400;letter-spacing:-.01em}
+.rail a .ct,.cov-d i.o{background:#e4d4b9;color:#172b49}
+.pc.hot{box-shadow:inset 0 0 0 2px #e4d4b9}
+.role-strip{background:#f0ebe2}
+.stat .v,.pulse-h b,.strip-in b{font-weight:400}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btn.pri{background:#e4d4b9;color:#172b49}:root:not([data-theme="light"]) .role-strip{background:#1a2a40}}
+:root[data-theme="dark"] .btn.pri{background:#e4d4b9;color:#172b49}
+:root[data-theme="dark"] .role-strip{background:#1a2a40}
+"""
+
 def rep(s, a, b, n=1):
     assert s.count(a) == n, (s.count(a), a[:90]); return s.replace(a, b)
 
@@ -41,10 +75,10 @@ markup = src[src.index("</style>") + 8: src.index('<script type="application/jso
 
 # login gradient used emerald; make it sapphire -> ruby
 css = css.replace("linear-gradient(135deg,#2d5bd7,#0f9d6b)", "linear-gradient(135deg,#2d5bd7,#c8264e)")
-css = recolor(css)
+css = editorial(recolor(css)) + ED_CSS
 css = ":root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}\n" + css
-css = css.replace("the teal accent is for actions only", "the indigo accent is for actions only")
-js = recolor(js)
+css = css.replace("the teal accent is for actions only", "the slate-blue accent is for actions only")
+js = editorial(recolor(js))
 
 # Supabase sign-in: the in-app check stays, then a real Supabase session is opened so row-level security lets data through.
 js = rep(js, '  S.session = { sid: st.id, name: st.name, role: st.role, hall: st.hall, email: st.email, at: Date.now() };\n',
@@ -63,17 +97,29 @@ js = js.replace("Downloading isn't available in this view. Open the page in clau
 
 wr("public/facet/app.css", css); wr("public/facet/app.js", js); wr("public/facet/seed.json", seed); wr("lib/app-markup.ts", "export const APP_MARKUP = " + json.dumps(markup) + ";\n")
 
-# ---------------- website ----------------
+# ---------------- website (editorial design supplied by the owner) ----------------
 site = rd("legacy/site.source.html")
-scss = recolor(site[site.index("<style>") + 7: site.index("</style>")])
+scss = "\n".join(re.findall(r"<style>(.*?)</style>", site, re.S))
+body = site[site.index("<body>") + 6: site.rindex("<script>")].strip()
 sjs = site[site.rindex("<script>") + 8: site.rindex("</script>")]
-body = site[site.index("</style>") + 8: site.rindex("<script>")].strip()
-body = recolor(body).replace('href="https://claude.ai/artifact/DC5XFHxTAcFbcLDNMAKYa5" target="_blank" rel="noopener"', 'href="/app"').replace(" ↗", "")
-# drop the owner-only inbox (requests are read in Supabase) and swap the form's storage for Supabase
-a = body.index('<section class="band-alt" id="inbox">'); b = body.index("</section>", a) + 10; body = body[:a] + body[b:]
-a = sjs.index("function renderInbox"); sjs = sjs[:a].rstrip() + "\n"
-sjs = rep(sjs, 'if (db && myId) { await db.doc("demo_requests/" + myId).set({ ...d, ts: Date.now() }); saved = true; }', 'if (window.__fcDemoRequest) { saved = await window.__fcDemoRequest(d); }')
-sjs = sjs.replace("let db = null, user = null, myId = null;", "")
-sjs = recolor(sjs).replace("https://claude.ai/artifact/DC5XFHxTAcFbcLDNMAKYa5", "/app").replace(' target="_blank" rel="noopener"', "").replace(" ↗", "")
-scss = "body{margin:0}img{max-width:100%}[hidden]{display:none!important}\n" + scss
-wr("public/site/site.css", scss); wr("public/site/site.js", "(() => {\n" + sjs + "\n})();\n"); wr("lib/site-markup.ts", "export const SITE_MARKUP = " + json.dumps(body) + ";\n")
+def srep(t, a, b):
+    assert t.count(a) == 1, (t.count(a), a[:80]); return t.replace(a, b)
+body = srep(body, '<a href="https://facet-care.vercel.app/app" class="btn">Open existing Facet workspace ↗</a><p class="notice">The existing application is separate from this prototype.</p>', '<a href="/app" class="btn">Open the live demo</a><p class="notice">Sign in with any demo account. Every resident is fictional.</p>')
+body = srep(body, '<div class="links"><a href="#platform">Platform</a>', '<div class="links"><a href="/app">Sign in</a><a href="#platform">Platform</a>')
+body = srep(body, "<p>Prepare your inquiry. This prototype does not send information to a server.</p>", "<p>Tell us about your facility and we'll be in touch to set a time. Please don't include resident information.</p>")
+body = srep(body, '<button type="submit">Prepare inquiry file</button>', '<button type="submit" id="demoSubmit">Request my demo</button>')
+body = srep(body, "© 2026 Facet Care · Website concept · No real patient data", "© 2026 Facet Care · Demonstration product · No real patient data")
+a = sjs.index("document.querySelector('#demoForm').addEventListener")
+sjs = sjs[:a] + """document.querySelector('#demoForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, data = Object.fromEntries(new FormData(f)), status = document.querySelector('#formStatus'), btn = document.querySelector('#demoSubmit');
+  btn.disabled = true; btn.textContent = 'Sending…'; status.textContent = '';
+  let saved = false;
+  try { if (window.__fcDemoRequest) saved = await window.__fcDemoRequest({ name: data.name, email: data.email, facility: data.org, interests: [data.plan] }); } catch (err) { console.warn(err); }
+  btn.disabled = false; btn.textContent = 'Request my demo';
+  if (saved) { f.reset(); status.textContent = "Thank you. Your request was received and we'll be in touch."; }
+  else status.textContent = "We couldn't send your request just now. Check your connection and try again.";
+});
+"""
+scss = "img{max-width:100%}[hidden]{display:none!important}\n" + scss
+wr("public/site/site.css", scss); wr("public/site/site.js", sjs); wr("lib/site-markup.ts", "export const SITE_MARKUP = " + json.dumps(body) + ";\n")
