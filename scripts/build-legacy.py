@@ -85,6 +85,9 @@ js = rep(js, '  S.session = { sid: st.id, name: st.name, role: st.role, hall: st
  '  if (window.__fcAuth) { const authErr = await window.__fcAuth(st.email, pw); if (authErr) return authErr; }\n  S.session = { sid: st.id, name: st.name, role: st.role, hall: st.hall, email: st.email, at: Date.now() };\n')
 js = rep(js, 'function signOut(reason) { audit(reason || "Signed out", S.session && S.session.email); S.session = null;',
  'function signOut(reason) { audit(reason || "Signed out", S.session && S.session.email); if (window.__fcSignOut) setTimeout(window.__fcSignOut, 400); S.menuOpen = false; S.session = null;')
+# Passwords are checked by Supabase Auth; the staff directory no longer carries a password hash.
+js = rep(js, '  if ((await sha(email + "|" + pw)) !== st.pw) return "That email and password don\'t match an active staff account.";',
+ '  if (!window.__fcAuth && (await sha(email + "|" + pw)) !== st.pw) return "That email and password don\'t match an active staff account.";')
 # AI features hide themselves when no AI key is configured (same behaviour as the offline build).
 js = rep(js, 'const can = p => { const r = S.session && PERMS[S.session.role] || []; return r.includes(p); };',
  'const can = p => { if (p === "ai" && window.__STANDALONE) return false; const r = S.session && PERMS[S.session.role] || []; return r.includes(p); };')

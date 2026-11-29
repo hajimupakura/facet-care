@@ -178,7 +178,25 @@ const topTier = r => { const a = alertsFor(r); return a.length ? a[0].tier : 0; 
 function allAlerts(hall) { const out = []; for (const r of residents(hall)) for (const a of alertsFor(r)) out.push(a); return out.sort((a, b) => b.tier - a.tier || b.ts - a.ts); }
 
 // tasks
-function taskDue(t) { const day = t.recurring ? todayKey() : (t.date || todayKey()); const [y, m, d] = day.split("-").map(Number); const [hh, mm] = (t.due || "23:59").split(":").map(Number); return new Date(y, m - 1, d, hh, mm).getTime(); }
+const TASK_OUTCOMES = ["Completed", "Declined", "Unable to complete"];
+const TASK_REASONS = { "Declined": ["Resident declined", "Resident asleep, declined when woken", "Family asked us not to"], "Unable to complete": ["Resident out of the building", "Resident at therapy or an appointment", "Supplies or equipment not available", "Needs a second person", "Change in condition, nurse informed", "Ran out of time this shift"] };
+const taskKey = t => t.recurring ? todayKey() : (t.date || todayKey());
+const taskOcc = (t, field) => (t[field] || {})[taskKey(t)] || null;
+// Deferring, transferring and cancelling a task take a licensed nurse or therapist; the database enforces the same rule.
+const canManageTask = () => S.session && ["DON", "ADON", "RN", "LPN", "Clinical Staff"].includes(S.session.role);
+const canReviewTasks = () => S.session && ["DON", "ADON", "RN"].includes(S.session.role);
+function taskStatus(t) {
+  if (t.cancelled) return "Cancelled";
+  const d = taskDoneRec(t);
+  if (d) { const st = d.status || "Completed"; return st !== "Completed" && !d.review ? "Awaiting review" : st; }
+  const e = taskOcc(t, "escalated"); if (e && !e.resolved) return "Escalated";
+  if (taskOcc(t, "started")) return "In progress";
+  if (taskOcc(t, "defer")) return "Deferred";
+  return Date.now() >= taskDue(t) - 60 * MIN ? "Pending" : "Scheduled";
+}
+const taskNeedsReview = t => !t.cancelled && ["Awaiting review", "Escalated"].includes(taskStatus(t));
+const TASK_TAG = { "Completed": "ok", "Declined": "warn", "Unable to complete": "warn", "Awaiting review": "warn", "Escalated": "bad", "In progress": "info", "Deferred": "info" };
+function taskDue(t) { const day = t.recurring ? todayKey() : (t.date || todayKey()); const [y, m, d] = day.split("-").map(Number); const df = (t.defer || {})[day]; const [hh, mm] = ((df && df.to) || t.due || "23:59").split(":").map(Number); return new Date(y, m - 1, d, hh, mm).getTime(); }
 function taskDoneRec(t) { const k = t.recurring ? todayKey() : (t.date || todayKey()); return (t.done || {})[k] || null; }
 function taskState(t) { if (taskDoneRec(t)) return "done"; const due = taskDue(t); if (Date.now() > due) return "overdue"; if (due - Date.now() < 60 * MIN) return "soon"; return "open"; }
 function tasksList(hall) { return Object.values(S.tasks).filter(t => !t.cancelled && (t.recurring || t.date === todayKey() || (!taskDoneRec(t) && t.date < todayKey())) && (!hall || hall === "all" || t.hall === hall)).sort((a, b) => taskDue(a) - taskDue(b)); }
@@ -236,7 +254,7 @@ async function write(fn, okMsg) {
   if (!S.db) { toast("Not connected to the facility database. Check your connection and reload the page.", true); return false; }
   try { await fn(S.db); if (okMsg) toast(okMsg); return true; }
   catch (e) { console.warn(e); const c = e && e.code;
-    toast(c === "quota_exceeded" ? "Storage for this demo is full. Ask an administrator to clear old records." : c === "not_granted" || c === "revoked" ? "Your role doesn't have permission to save that, or your session ended. If it keeps happening, sign in again." : "Could not save. Check your connection and try again.", true); return false; }
+    toast(c === "quota_exceeded" ? "Storage for this demo is full. Ask an administrator to clear old records." : c === "not_granted" || c === "revoked" ? "Your role doesn't have permission to save that, or your session ended. If it keeps happening, sign in again." : c === "invalid" ? "That couldn't be saved because it breaks a record rule (for example a missing reason, or a bed that is already taken)." : "Could not save. Check your connection and try again.", true); return false; }
 }
 function audit(action, target, detail) {
   if (!S.db || !S.session) return;
@@ -257,7 +275,7 @@ async function signIn(email, pw) {
   if (!st) { try { const sd = JSON.parse(document.getElementById("demo-seed").textContent).staff || {}; const k = Object.keys(sd).find(k => (sd[k].email || "").toLowerCase() === email && sd[k].demo); if (k) st = { id: k, ...sd[k] }; } catch {} }
   if (!st && !Object.keys(S.staff).length) return "Still connecting to the facility database — wait a few seconds and try again.";
   if (!st || !st.active) return "That email and password don't match an active staff account.";
-  if ((await sha(email + "|" + pw)) !== st.pw) return "That email and password don't match an active staff account.";
+  if (!window.__fcAuth && (await sha(email + "|" + pw)) !== st.pw) return "That email and password don't match an active staff account.";
   if (window.__fcAuth) { const authErr = await window.__fcAuth(st.email, pw); if (authErr) return authErr; }
   S.session = { sid: st.id, name: st.name, role: st.role, hall: st.hall, email: st.email, at: Date.now() };
   S.lastActive = Date.now(); S.locked = false; saveSession(); audit("Signed in", st.email);
@@ -1840,10 +1858,11 @@ function alertRow(a) { const r = S.res[a.rid];
     <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${can("vitals") ? `<button class="btn sm" data-act="vitals" data-rid="${r.id}">Recheck</button>` : ""}${can("notify") && a.tier >= 2 ? `<button class="btn sm" data-act="notify" data-rid="${r.id}" data-reason="${esc(a.label + ": " + a.detail)}">Notify provider</button>` : ""}</div></li>`; }
 function taskRow(t, showRes = true) { const r = S.res[t.rid]; const st = taskState(t); const done = taskDoneRec(t);
   const pri = t.priority === "Urgent" ? 2 : t.priority === "High" ? 1 : 0;
-  return `<li class="stripe ${st === "overdue" ? "s2" : ""}"><div class="grow"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="t">${esc(t.title)}</span>${pri ? sevChip(pri, t.priority) : ""}${st === "overdue" ? '<span class="status st-Overdue">Overdue</span>' : st === "soon" ? '<span class="tag warn">Due soon</span>' : ""}${done ? '<span class="status st-Administered">Done</span>' : ""}</div>
-    <div class="small muted">${showRes && r ? resLink(r) + " · " : ""}Due <span class="mono">${fmtT(taskDue(t))}</span> · ${esc(t.type)} · ${esc(t.assignee || "Unassigned")}${done ? ` · completed by ${esc(done.by)} ${fmtT(done.ts)}` : ""}</div>
-    ${done && done.doc ? `<div class="small" style="margin-top:3px">“${esc(done.doc)}”</div>` : ""}</div>
-    ${!done && canTask(t) ? `<button class="btn sm" data-act="complete" data-id="${t.id}">Complete</button>` : ""}</li>`; }
+  return `<li class="stripe ${st === "overdue" ? "s2" : ""}"><div class="grow"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="t">${esc(t.title)}</span>${pri ? sevChip(pri, t.priority) : ""}${st === "overdue" ? '<span class="status st-Overdue">Overdue</span>' : st === "soon" ? '<span class="tag warn">Due soon</span>' : ""}${(ts => TASK_TAG[ts] ? `<span class="tag ${TASK_TAG[ts]}" data-task-status>${esc(ts)}</span>` : "")(taskStatus(t))}</div>
+    <div class="small muted">${showRes && r ? resLink(r) + " · " : ""}Due <span class="mono">${fmtT(taskDue(t))}</span> · ${esc(t.type)} · ${esc(t.assignee || "Unassigned")}${done ? ` · ${esc((done.status || "Completed").toLowerCase())} by ${esc(done.by)} ${fmtT(done.ts)}` : ""}</div>
+    ${done && (done.reason || done.doc) ? `<div class="small" style="margin-top:3px">${done.reason ? `<b>${esc(done.reason)}</b>${done.doc ? " · " : ""}` : ""}${done.doc ? `“${esc(done.doc)}”` : ""}</div>` : ""}
+    ${(x => x ? `<div class="small muted" style="margin-top:3px">Deferred to ${esc(x.to)} by ${esc(x.by)}: ${esc(x.reason)}</div>` : "")(!done && taskOcc(t, "defer"))}${(x => x ? `<div class="small" style="margin-top:3px"><b>Escalated</b> by ${esc(x.by)} ${fmtT(x.ts)}: ${esc(x.reason)}${x.resolved ? ` · <span class="muted">answered by ${esc(x.resolved.by)}: ${esc(x.resolved.note)}</span>` : ""}</div>` : "")(taskOcc(t, "escalated"))}${done && done.review ? `<div class="small muted" style="margin-top:3px">Reviewed by ${esc(done.review.by)} ${fmtT(done.review.ts)}: ${esc(done.review.note)}</div>` : ""}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${canReviewTasks() && taskNeedsReview(t) ? `<button class="btn sm pri" data-act="taskreview" data-id="${t.id}">Review</button>` : ""}${!done && canTask(t) ? `<button class="btn sm" data-act="complete" data-id="${t.id}">Complete</button><button class="btn sm ghost" data-act="taskmore" data-id="${t.id}" aria-label="More actions for this task">More</button>` : ""}</div></li>`; }
 const panel = (title, body, right = "", cls = "") => `<section class="panel ${cls}"><div class="panel-h"><h2>${title}</h2><div class="r">${right}</div></div>${body}</section>`;
 const listOr = (items, empty) => items.length ? `<ul class="list">${items.join("")}</ul>` : `<div class="empty">${esc(empty)}</div>`;
 
@@ -2286,13 +2305,15 @@ function handoffView() {
 // ======================================================================
 function tasksView() {
   const hid = S.filters.taskHall, st = S.filters.taskStatus; let ts = tasksList(hid);
-  if (st === "open") ts = ts.filter(t => !taskDoneRec(t)); else if (st === "overdue") ts = ts.filter(t => taskState(t) === "overdue"); else if (st === "mine") ts = ts.filter(t => t.assignee === S.session.name && !taskDoneRec(t)); else if (st === "done") ts = ts.filter(t => taskDoneRec(t));
+  if (st === "open") ts = ts.filter(t => !taskDoneRec(t)); else if (st === "overdue") ts = ts.filter(t => taskState(t) === "overdue"); else if (st === "mine") ts = ts.filter(t => t.assignee === S.session.name && !taskDoneRec(t)); else if (st === "done") ts = ts.filter(t => taskDoneRec(t)); else if (st === "review") ts = ts.filter(taskNeedsReview);
+  const rq = tasksList(hid).filter(taskNeedsReview);
   const soon = tasksList(hid).filter(t => taskState(t) === "soon");
-  return `<div class="page"><div class="page-head"><div><h1>Tasks & reminders</h1><div class="sub">${tasksList(hid).filter(t => taskState(t) === "overdue").length} overdue · ${soon.length} due within the hour · completing a task requires documentation</div></div>
+  return `<div class="page"><div class="page-head"><div><h1>Tasks & reminders</h1><div class="sub">${tasksList(hid).filter(t => taskState(t) === "overdue").length} overdue · ${soon.length} due within the hour · ${rq.length} for nurse review · completing a task requires documentation</div></div>
     <div class="actions">${can("tasks") ? `<button class="btn pri" data-act="newtask">${I.plus} New task</button>` : ""}</div></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><div class="seg" role="group" aria-label="Hall">${[["all", "All halls"], ...halls().map(h => [h.id, h.name])].map(([k, l]) => `<button aria-pressed="${hid === k}" data-act="filt" data-k="taskHall" data-v="${k}">${esc(l)}</button>`).join("")}</div>
-    <div class="seg" role="group" aria-label="Status">${[["open", "Open"], ["overdue", "Overdue"], ["mine", "Assigned to me"], ["done", "Completed"], ["all", "All"]].map(([k, l]) => `<button aria-pressed="${st === k}" data-act="filt" data-k="taskStatus" data-v="${k}">${l}</button>`).join("")}</div></div>
+    <div class="seg" role="group" aria-label="Status">${[["open", "Open"], ["overdue", "Overdue"], ["mine", "Assigned to me"], ["review", "Needs review"], ["done", "Closed"], ["all", "All"]].map(([k, l]) => `<button aria-pressed="${st === k}" data-act="filt" data-k="taskStatus" data-v="${k}">${l}</button>`).join("")}</div></div>
     ${soon.length && st !== "done" ? `<div class="ai-box" style="border-color:var(--attn);background:var(--attn-soft)"><b style="color:var(--attn)">Reminder: ${soon.length} task${soon.length > 1 ? "s" : ""} due in the next hour</b><div class="small">${soon.slice(0, 5).map(t => esc(`${fmtT(taskDue(t))} ${t.title} — ${rname(S.res[t.rid])}`)).join(" · ")}</div></div>` : ""}
+    ${rq.length && st !== "review" && canReviewTasks() ? panel(`Nurse review <span class="tag warn">${rq.length}</span>`, listOr(rq.slice(0, 6).map(t => taskRow(t)), ""), `<span class="faint small">Declined, not done or escalated today</span>`) : ""}
     ${panel("Tasks", listOr(ts.map(t => taskRow(t)), "No tasks match."), `<span class="faint small">${ts.length} shown</span>`)}</div>`;
 }
 
@@ -3118,7 +3139,7 @@ function analyticsView() {
 function seedData() { try { return JSON.parse(document.getElementById("demo-seed").textContent); } catch { return null; } }
 function rebaseSeed(seed) {
   const SEED_NOW = seed.__now; const off = Date.now() - SEED_NOW, from = seed.__day, to = todayKey();
-  const rb = o => Array.isArray(o) ? o.map(rb) : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" && v > 1.7e12 && v < 2.2e12 ? v + off : rb(v)])) : typeof o === "string" && o.includes(from) ? o.split(from).join(to) : o;
+  const rb = o => Array.isArray(o) ? o.map(rb) : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k.includes(from) ? k.split(from).join(to) : k, typeof v === "number" && v > 1.7e12 && v < 2.2e12 ? v + off : rb(v)])) : typeof o === "string" && o.includes(from) ? o.split(from).join(to) : o;
   const out = {}; for (const c of Object.keys(seed)) { if (c.startsWith("__")) continue; out[c] = {}; for (const id of Object.keys(seed[c])) out[c][id.split(from).join(to)] = rb(seed[c][id]); } return out;
 }
 async function refreshDemo(btn) {
@@ -3127,7 +3148,7 @@ async function refreshDemo(btn) {
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Refreshing…'; }
   try {
     const data = rebaseSeed(seed);
-    for (const c of ["residents", "tasks", "events", "mar", "checkoff", "audits"]) { const snap = await S.db.collection(c).get(); for (const d of snap.docs) await S.db.doc(c + "/" + d.id).delete(); }
+    for (const c of ["tasks", "events", "mar", "udas", "wounds", "residents", "checkoff", "audits"]) { const snap = await S.db.collection(c).get(); for (const d of snap.docs) await S.db.doc(c + "/" + d.id).delete(); }
     for (const c of ["config", "staff", "residents", "tasks", "events", "mar"]) for (const [id, doc] of Object.entries(data[c] || {})) await S.db.doc(c + "/" + id).set(doc);
     await S.db.doc("config/facility").update({ seededAt: Date.now() });
     await nosSeed(true, data.staff);
@@ -3242,9 +3263,34 @@ function prnModal(rid) {
 function completeModal(t) {
   const r = S.res[t.rid];
   openModal("Complete task", `<form class="form" data-form="complete" id="cf" data-id="${t.id}"><div><b>${esc(t.title)}</b><div class="small muted">${esc(rname(r))} · ${esc(t.type)} · due ${fmtT(taskDue(t))}</div></div>
-    <label class="field"><span>Documentation (required)</span><textarea id="c-doc" placeholder="What was done and what you found" required></textarea></label>
+    <label class="field"><span>What happened</span><select id="c-out">${TASK_OUTCOMES.map(o => `<option>${o}</option>`).join("")}</select></label>
+    <label class="field" id="c-why-wrap" hidden><span>Reason (required)</span><select id="c-why"></select></label>
+    <label class="field"><span id="c-doc-l">Documentation (required)</span><textarea id="c-doc" placeholder="What was done and what you found"></textarea></label>
+    <div class="hint" id="c-rev" hidden>This goes to the nurse review list. The task is not marked as completed.</div>
     ${t.type === "Vital signs" || t.type === "Blood glucose" ? `<div class="hint">Record the actual readings with <button type="button" class="btn sm" data-act="vitals" data-rid="${t.rid}">Record vitals</button> so trends and alerts update.</div>` : ""}
-    <div class="err" id="c-err"></div></form>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" type="submit" form="cf">Mark complete</button>`);
+    <div class="err" id="c-err"></div></form>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" type="submit" form="cf" id="c-go">Mark complete</button>`);
+  const sync = () => { const o = $("#c-out").value, other = o !== "Completed"; $("#c-why-wrap").hidden = !other; $("#c-rev").hidden = !other; $("#c-why").innerHTML = (TASK_REASONS[o] || []).map(x => `<option>${esc(x)}</option>`).join(""); $("#c-doc-l").textContent = other ? "Details (optional)" : "Documentation (required)"; $("#c-go").textContent = other ? "Save and send for review" : "Mark complete"; };
+  $("#c-out").addEventListener("change", sync); sync();
+}
+function taskMoreModal(t) {
+  const r = S.res[t.rid], mg = canManageTask(); const staff = Object.values(S.staff).filter(x => x.active && x.role !== "Administrator").sort((a, b) => a.name.localeCompare(b.name));
+  const acts = [...(taskOcc(t, "started") ? [] : [["start", "Start now (in progress)"]]), ["escalate", "Escalate to the nurse"], ...(mg ? [["defer", "Defer to a later time today"], ["transfer", "Transfer to someone else"], ["cancel", "Cancel this task"]] : [])];
+  openModal("Task actions", `<form class="form" data-form="taskact" id="taf" data-id="${t.id}"><div><b>${esc(t.title)}</b><div class="small muted">${esc(rname(r))} · ${esc(taskStatus(t))} · due ${fmtT(taskDue(t))} · ${esc(t.assignee || "Unassigned")}</div></div>
+    <label class="field"><span>Action</span><select id="ta-act">${acts.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
+    <label class="field" id="ta-time-w" hidden><span>New time today</span><input type="time" id="ta-time"></label>
+    <label class="field" id="ta-to-w" hidden><span>Transfer to</span><select id="ta-to">${staff.map(x => `<option>${esc(x.name)}</option>`).join("")}</select></label>
+    <label class="field" id="ta-why-w"><span>Reason (required)</span><textarea id="ta-why" rows="2" maxlength="300"></textarea></label>
+    ${mg ? "" : `<div class="hint">Deferring, transferring or cancelling a task is done by the nurse. Escalate if this task cannot be done as planned.</div>`}
+    <div class="err" id="ta-err"></div></form>`, `<button class="btn" data-act="close">Close</button><button class="btn pri" type="submit" form="taf">Save</button>`);
+  const sync = () => { const a = $("#ta-act").value; $("#ta-time-w").hidden = a !== "defer"; $("#ta-to-w").hidden = a !== "transfer"; $("#ta-why-w").hidden = a === "start"; };
+  $("#ta-act").addEventListener("change", sync); sync();
+}
+function taskReviewModal(t) {
+  const r = S.res[t.rid], d = taskDoneRec(t), e = taskOcc(t, "escalated");
+  openModal("Nurse review", `<form class="form" data-form="taskreview" id="trf" data-id="${t.id}"><div><b>${esc(t.title)}</b><div class="small muted">${esc(rname(r))} · ${esc(t.type)} · due ${fmtT(taskDue(t))}</div></div>
+    <div class="ai-box">${d && d.status && d.status !== "Completed" ? `<div><b>${esc(d.status)}</b> · ${esc(d.reason || "")}</div><div class="small muted">${esc(d.by)} · ${fmtT(d.ts)}${d.doc ? " · “" + esc(d.doc) + "”" : ""}</div>` : ""}${e && !e.resolved ? `<div><b>Escalated</b> · ${esc(e.reason)}</div><div class="small muted">${esc(e.by)} · ${fmtT(e.ts)}</div>` : ""}</div>
+    <label class="field"><span>Your review and what happens next (required)</span><textarea id="tr-note" rows="3" maxlength="400" placeholder="e.g. Re-offered at 2 p.m. and accepted. Care plan approach still fits."></textarea></label>
+    <div class="err" id="tr-err"></div></form>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" type="submit" form="trf">Mark reviewed</button>`);
 }
 function newTaskModal(rid) {
   const nurses = Object.values(S.staff).filter(s => s.active && !["Administrator"].includes(s.role));
@@ -3537,6 +3583,8 @@ const ACT = {
   incident: el => incidentModal(el.dataset.rid, el.dataset.kind),
   newtask: el => newTaskModal(el.dataset.rid),
   complete: el => { const t = S.tasks[el.dataset.id]; if (t) completeModal(t); },
+  taskmore: el => { const t = S.tasks[el.dataset.id]; if (t && canTask(t)) taskMoreModal(t); },
+  taskreview: el => { const t = S.tasks[el.dataset.id]; if (t && canReviewTasks()) taskReviewModal(t); },
   prn: el => prnModal(el.dataset.rid),
   give: el => { const r = S.res[el.dataset.rid]; const m = r.meds.find(x => x.id === el.dataset.mid); if (medFlags(r, m).some(f => f.lvl === "block")) return toast("Blocked by a safety alert. Hold the dose and clarify the order.", true); giveModal(r, m, el.dataset.t); },
   mardoc: el => { const r = S.res[el.dataset.rid]; marDocModal(r, r.meds.find(x => x.id === el.dataset.mid), el.dataset.t, el.dataset.st); },
@@ -3736,10 +3784,27 @@ const FORM = {
     if (v("e-pain") !== "") await write(db => db.doc("residents/" + r.id).update({ vitals: [...(r.vitals || []), { ts: Date.now(), by: by(), pain: +v("e-pain") }].slice(-60) }));
     const t = Object.values(S.tasks).find(t => t.marId === id && !taskDoneRec(t)); if (t) await write(db => db.doc("tasks/" + t.id).update({ done: { [t.date || todayKey()]: { by: by(), ts: Date.now(), doc: effect + " — " + v("e-note") } } }));
     audit("Documented PRN effectiveness", rname(r), effect); closeModal(); },
-  complete: async (f) => { const t = S.tasks[f.dataset.id]; const doc = v("c-doc"); if (doc.length < 8) return ($("#c-err").textContent = "Document what was done (at least a short sentence) before completing.");
+  taskact: async (f) => { const t = S.tasks[f.dataset.id]; if (!t || !canTask(t)) return; const a = v("ta-act"), why = v("ta-why"), key = taskKey(t), who = { by: by(), ts: Date.now() }; const res = rname(S.res[t.rid]);
+    if (a !== "start" && why.length < 5) return ($("#ta-err").textContent = "Give a short reason.");
+    if (["defer", "transfer", "cancel"].includes(a) && !canManageTask()) return ($("#ta-err").textContent = "Ask the nurse to do this.");
+    let upd, msg;
+    if (a === "start") { upd = { started: { [key]: who } }; msg = "Task started"; }
+    else if (a === "escalate") { upd = { escalated: { [key]: { ...who, reason: why } } }; msg = "Escalated to the nurse"; }
+    else if (a === "defer") { const to = v("ta-time"); if (!to) return ($("#ta-err").textContent = "Choose the new time."); const now = new Date(); if (to <= `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`) return ($("#ta-err").textContent = "Choose a time later today."); upd = { defer: { [key]: { ...who, to, from: t.due, reason: why } } }; msg = "Deferred to " + to; }
+    else if (a === "transfer") { const to = v("ta-to"); if (!to || to === t.assignee) return ($("#ta-err").textContent = "Choose a different person."); upd = { assignee: to, history: [...(t.history || []), { ...who, action: "Transferred", from: t.assignee || "Unassigned", to, reason: why }] }; msg = "Transferred to " + to; }
+    else if (a === "cancel") { upd = { cancelled: { ...who, reason: why } }; msg = "Task cancelled"; }
+    else return;
+    if (await write(db => db.doc("tasks/" + t.id).update(upd), msg)) { audit(msg, res, `${t.title}${why ? ": " + why : ""}`); closeModal(); } },
+  taskreview: async (f) => { const t = S.tasks[f.dataset.id]; if (!t || !canReviewTasks()) return; const note = v("tr-note"); if (note.length < 8) return ($("#tr-err").textContent = "Write a short review note."); const key = taskKey(t), rv = { by: by(), ts: Date.now(), note }; const d = taskDoneRec(t), e = taskOcc(t, "escalated"); const upd = {};
+    if (d && d.status && d.status !== "Completed" && !d.review) upd.done = { [key]: { review: rv } }; if (e && !e.resolved) upd.escalated = { [key]: { resolved: rv } };
+    if (await write(db => db.doc("tasks/" + t.id).update(upd), "Review recorded")) { audit("Reviewed task", rname(S.res[t.rid]), `${t.title}: ${note}`); closeModal(); } },
+  complete: async (f) => { const t = S.tasks[f.dataset.id]; const doc = v("c-doc"); const out = v("c-out") || "Completed";
+    if (out !== "Completed") { const reason = v("c-why"); if (!reason) return ($("#c-err").textContent = "Choose a reason."); const key = taskKey(t);
+      if (await write(db => db.doc("tasks/" + t.id).update({ done: { [key]: { status: out, reason, by: by(), ts: Date.now(), doc } } }), out + " — sent for nurse review")) { audit("Task " + out.toLowerCase(), rname(S.res[t.rid]), `${t.title}: ${reason}${doc ? " — " + doc : ""}`); closeModal(); } return; }
+    if (doc.length < 8) return ($("#c-err").textContent = "Document what was done (at least a short sentence) before completing.");
     if (t.marId && S.mar[t.marId] && !S.mar[t.marId].effect) await write(db => db.doc("mar/" + t.marId).update({ effect: doc, effectAt: Date.now(), effectBy: by() }));
     const key = t.recurring ? todayKey() : (t.date || todayKey());
-    if (await write(db => db.doc("tasks/" + t.id).update({ done: { [key]: { by: by(), ts: Date.now(), doc } } }), "Task completed")) { audit("Completed task", rname(S.res[t.rid]), `${t.title}: ${doc}`); closeModal(); } },
+    if (await write(db => db.doc("tasks/" + t.id).update({ done: { [key]: { status: "Completed", by: by(), ts: Date.now(), doc } } }), "Task completed")) { audit("Completed task", rname(S.res[t.rid]), `${t.title}: ${doc}`); closeModal(); } },
   newtask: async () => { const r = S.res[v("t-rid")]; if (!r || !v("t-title")) return toast("Choose a resident and describe the task.", true);
     if (await write(db => { const id = uid("k"); return db.doc("tasks/" + id).set({ id, rid: r.id, hall: r.hall, title: v("t-title"), type: v("t-type"), due: v("t-due"), priority: v("t-pri"), assignee: v("t-as"), recurring: v("t-rec") === "1", date: v("t-rec") === "1" ? null : todayKey(), done: {}, createdBy: by(), createdAt: Date.now() }); }, "Task created")) { audit("Created task", rname(r), v("t-title")); closeModal(); } },
   lab: async (f) => { const r = S.res[f.dataset.rid]; const labs = r.labs.map(l => l.id === f.dataset.id ? { ...l, status: "Resulted", result: v("l-res"), resultedAt: Date.now(), resultedBy: by() } : l);

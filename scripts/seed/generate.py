@@ -334,6 +334,14 @@ task(19, "Complete quarterly MDS nursing assessment", "Documentation", "15:00", 
 task(41, "Admission skin assessment documentation", "Documentation", "14:00", "High", recurring=False)
 task(62, "Weekly skin assessment", "Assessment", "13:30", "Routine")
 
+# ---------- task outcomes already recorded this shift (so the nurse review list has something in it) ----------
+def find_task(n, title): return next(t for t in tasks if t["rid"] == R(n)["id"] and t["title"].startswith(title))
+find_task(5, "Reposition")["done"][TODAY] = {"status": "Declined", "reason": "Resident declined", "by": "Jordan Ellis, STNA", "ts": NOW - int(1.5 * H), "doc": "Declined turning at 9:30, said her hip is sore. Re-offered once."}
+find_task(15, "Reposition")["done"][TODAY] = {"status": "Unable to complete", "reason": "Resident at therapy or an appointment", "by": "Jordan Ellis, STNA", "ts": NOW - 1 * H, "doc": ""}
+find_task(2, "Intake")["started"] = {TODAY: {"by": "Jordan Ellis, STNA", "ts": NOW - 2 * H}}
+find_task(62, "Weekly skin")["escalated"] = {TODAY: {"by": "Ruth Kimani, STNA", "ts": NOW - 40 * 60000, "reason": "New red area on the left heel seen during morning care"}}
+find_task(19, "Complete quarterly")["defer"] = {TODAY: {"by": "Grace Lindqvist, RN", "ts": NOW - 3 * H, "to": "16:30", "from": "15:00", "reason": "Resident out at an appointment until 4"}}
+
 # ---------- events (recent clinical history) ----------
 ev = []
 en = 0

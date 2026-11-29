@@ -1,5 +1,5 @@
 /**
- * A JavaScript mirror of supabase/migrations/0002_role_permissions.sql, used only by the in-browser fake database
+ * A JavaScript mirror of the rules in supabase/migrations (0002 and 0003), used only by the in-browser fake database
  * in the tests. The SQL is the real rule; supabase/tests/permissions.sql checks the SQL itself.
  */
 const has = (roles, ...list) => roles.some(r => list.includes(r));
@@ -8,7 +8,7 @@ const CLINICAL_KEYS = ["meds", "orders", "labs", "params", "vitals", "carePlan",
 const changedKeys = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].filter(k => JSON.stringify((a || {})[k]) !== JSON.stringify((b || {})[k]));
 
 exports.canRead = (me, col, data) => {
-  if (!me) return col === "config" || col === "staff";                 // not signed in: sign-in screen only
+  if (!me) return col === "config";                                    // not signed in: facility name only (demo accounts come from staff_public)
   const r = me.roles; if (!r.length) return col === "config";
   if (col === "mar") return has(r, ...LIC, "Med Tech", "Administrator");
   if (col === "audit") return has(r, "DON", "ADON", "Administrator") || data.sid === me.sid;
@@ -25,7 +25,8 @@ exports.canInsert = (me, col, id, data) => {
   if (col === "tasks") return has(r, ...LIC, "Med Tech", "Clinical Staff", "Administrator");
   if (col === "mar") return has(r, ...LIC, "Med Tech");
   if (col === "udas" || col === "wounds") return has(r, ...LIC);
-  if (col === "audit" || col === "reminders") return data.sid === me.sid;
+  if (col === "audit") return true;                                    // the database stamps who and when
+  if (col === "reminders") return data.sid === me.sid;
   if (col === "shiftreviews" || col === "desk") return data.sid === me.sid || has(r, "DON");
   if (col === "training") return id.startsWith(me.sid + "_") || has(r, "DON", "ADON");
   if (col === "orientation") return id === me.sid || has(r, "DON", "ADON", "Administrator");
@@ -54,7 +55,8 @@ exports.updateRefusal = (me, col, id, oldData, newData) => {
     if (has(r, ...LIC)) { if (ch.includes("params") && !has(r, "DON", "ADON", "RN")) return "params"; }
     else if (has(r, "Med Tech", "CNA")) { if (ch.some(k => k !== "vitals")) return "vitals only"; }
     else if (ch.some(k => CLINICAL_KEYS.includes(k))) return "clinical record";
-  } else if (col === "tasks") { if (!has(r, ...LIC, "Clinical Staff") && ch.some(k => k !== "done")) return "complete only"; }
+  } else if (col === "tasks") { if (!has(r, ...LIC, "Clinical Staff") && ch.some(k => !["done", "started", "escalated"].includes(k))) return "work only"; }
+  else if (col === "mar") { if (ch.some(k => ["rid", "medId", "date", "slot"].includes(k))) return "mar identity"; }
   else if (col === "posts") { if (!has(r, "DON", "ADON", "Administrator") && ch.some(k => k !== "acks")) return "acks only"; }
   else if (col === "shifts") { if (!has(r, "DON", "ADON", "Administrator") && ch.some(k => k !== "requests")) return "requests only"; }
   return null;
@@ -66,3 +68,20 @@ exports.canDelete = (me, col, data) => {
   if (col === "reminders") return data.sid === me.sid;
   return has(r, "DON", "ADON");
 };
+
+/** Record rules (constraints) of the structured tables. Returns null when valid, or a Postgres-style error code. */
+exports.invalid = (col, id, data, rows) => {
+  if (col === "residents") {
+    if (data.fictional !== true) return "23514";
+    if (rows("residents").some(r => r.id !== id && r.data.hall === data.hall && r.data.room === data.room && r.data.bed === data.bed)) return "23505";
+  }
+  if (col === "mar") {
+    if (!["Administered", "Refused", "Held", "Not available", "Omitted"].includes(data.status)) return "23514";
+    if (data.status !== "Administered" && !data.reason) return "23514";
+  }
+  if (col === "events" && !["note", "incident", "notify", "handoff", "careplan"].includes(data.type)) return "23514";
+  if (col === "audit" && !data.action) return "23514";
+  if (["tasks", "events", "mar", "udas", "wounds"].includes(col) && data.rid && !rows("residents").some(r => r.id === data.rid)) return "23503";
+  return null;
+};
+exports.LINKED = ["tasks", "events", "mar", "udas", "wounds"];

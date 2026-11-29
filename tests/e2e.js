@@ -17,6 +17,20 @@ const seed = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "public", "fa
 let failed = 0;
 const check = (name, ok, detail = "") => { console.log(`${ok ? "  ok  " : "  FAIL"} ${name}${detail ? " — " + detail : ""}`); if (!ok) failed++; };
 
+// A release goes out before the database is migrated, so the app must also run on the earlier layout (all in docs).
+async function legacySmoke(b) {
+  console.log("Earlier database layout (before the structured-tables migration)");
+  const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } });
+  const db = await fake.install(ctx, { url: SB, seed: { config: seed.config, staff: seed.staff }, legacy: true });
+  const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
+  await p.goto(BASE + "/app"); await p.waitForTimeout(3000);
+  await p.locator('[data-act=fill][data-email="don@facet.demo"]').click(); await p.waitForTimeout(2500);
+  await p.locator("[data-act=loaddemo]").click(); await p.waitForFunction(() => document.querySelector("nav.rail"), null, { timeout: 180000 }).catch(() => {}); await p.waitForTimeout(8000);
+  check("loads and runs on the earlier layout", db.rows("residents").length === 100 && db.refused.length === 0, db.rows("residents").length + " residents; " + db.refused.slice(0, 3).join("; "));
+  await p.goto(BASE + "/app#tasks"); await p.waitForTimeout(800); check("tasks page on the earlier layout", /nurse review/i.test(await p.locator("body").innerText()) && errs.length === 0, errs.slice(0, 2).join(" | "));
+  await ctx.close();
+}
+
 (async () => {
   const b = await chromium.launch(); const errs = [];
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } });
@@ -73,18 +87,27 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "  ok  " : "  FAI
   check("STNA can record vital signs", (await tryDb("residents/" + rid, "update", { vitals: [...base.vitals, { ts: Date.now(), by: "test", hr: 72 }] })) === "saved");
   check("STNA cannot change medications", (await tryDb("residents/" + rid, "update", { meds: [] })) === "not_granted");
   check("STNA cannot document a medication", (await tryDb("mar/test_cna", "set", { rid, status: "Administered" })) === "not_granted");
+  const tk = db.rows("tasks").find(t => t.data.type === "Repositioning" && !Object.keys(t.data.done || {}).length);
+  check("STNA can record that a task was declined", (await tryDb("tasks/" + tk.id, "update", { done: { x: { status: "Declined", reason: "Resident declined", by: "t", ts: 1 } } })) === "saved");
+  check("STNA cannot cancel or reassign a task", (await tryDb("tasks/" + tk.id, "update", { cancelled: { by: "t" } })) === "not_granted" && (await tryDb("tasks/" + tk.id, "update", { assignee: "Someone else" })) === "not_granted");
+  check("the audit trail records who really did it", await p.evaluate(async () => { const d = await window.claude.use("db"); await d.doc("audit/test_spoof").set({ sid: "don", by: "Monique Hargrove, RN", action: "Spoof attempt" }); return true; }) && db.store.get("audit\u0000test_spoof").data.sid === "cna");
   check("STNA cannot see the medication record", (await p.evaluate(async () => (await (await window.claude.use("db")).collection("mar").get()).size)) === 0);
   check("STNA cannot change staff accounts", (await tryDb("staff/cna", "update", { role: "DON" })) === "not_granted");
   check("STNA cannot delete a resident", (await tryDb("residents/" + rid, "delete")) === "not_granted" && db.rows("residents").length === 100);
   for (const r of ["dashboard", "messages", "training", "hall-100"]) { await p.goto(BASE + "/app#" + r); await p.waitForTimeout(600); check("STNA #" + r, (await h1()).length > 1); }
   await switchTo("medtech");
   check("Med Tech can document a medication", (await tryDb("mar/test_mt", "set", { rid, status: "Administered", ts: Date.now() })) === "saved");
+  check("a held dose needs a reason", (await tryDb("mar/test_mt2", "set", { rid, status: "Held", ts: Date.now() })) === "invalid");
+  check("an unknown medication status is rejected", (await tryDb("mar/test_mt3", "set", { rid, status: "Given by AI", ts: Date.now() })) === "invalid");
+  check("a documented dose cannot be moved to another resident", (await tryDb("mar/test_mt", "update", { rid: res[1].id })) === "not_granted");
   check("Med Tech cannot change orders", (await tryDb("residents/" + rid, "update", { orders: [{ id: "x", text: "new order" }] })) === "not_granted");
   await p.goto(BASE + "/app#medpass"); await p.waitForTimeout(700); check("Med Tech #medpass", (await h1()).length > 1);
   await switchTo("lpn");
   check("LPN can update the care plan", (await tryDb("residents/" + rid, "update", { carePlan: base.carePlan })) === "saved");
   check("LPN cannot change alert parameters", (await tryDb("residents/" + rid, "update", { params: { ...base.params, sbpHi: 200 } })) === "not_granted");
   check("LPN cannot change the facility setup", (await tryDb("config/facility", "update", { name: "x" })) === "not_granted");
+  check("a resident record must be marked fictional", (await tryDb("residents/test_real", "set", { first: "Real", last: "Person", hall: "100", room: "199", bed: "A" })) === "invalid");
+  check("two residents cannot hold the same bed", (await tryDb("residents/test_dupe", "set", { first: "Second", last: "Person", hall: base.hall, room: base.room, bed: base.bed, fictional: true })) === "invalid");
   await switchTo("admin");
   check("Administrator cannot change medications", (await tryDb("residents/" + rid, "update", { meds: [] })) === "not_granted");
   check("Administrator can update contacts", (await tryDb("residents/" + rid, "update", { contacts: base.contacts })) === "saved");
@@ -92,11 +115,27 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "  ok  " : "  FAI
   await switchTo("therapy"); for (const r of ["dashboard", "messages"]) { await p.goto(BASE + "/app#" + r); await p.waitForTimeout(600); check("Therapy #" + r, (await h1()).length > 1); }
   await switchTo("rn"); await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(800); check("RN home", (await h1()).length > 1, await h1());
 
+  console.log("Task engine");
+  await p.goto(BASE + "/app#tasks"); await p.waitForTimeout(900);
+  const page1 = await p.locator("body").innerText();
+  check("nurse review list shows declined and escalated tasks", /nurse review/i.test(page1) && /awaiting review/i.test(page1) && /escalated/i.test(page1));
+  check("task statuses are shown", /in progress/i.test(page1) || /deferred/i.test(page1));
+  const before = db.rows("tasks").filter(t => Object.values(t.data.done || {}).some(d => d.review)).length;
+  await p.locator("[data-act=taskreview]").first().click(); await p.waitForTimeout(300); await p.fill("#tr-note", "Re-offered at 2 p.m. and accepted."); await p.click("button[form=trf]"); await p.waitForTimeout(900);
+  const after = db.rows("tasks").filter(t => Object.values(t.data.done || {}).some(d => d.review) || Object.values(t.data.escalated || {}).some(d => d.resolved)).length;
+  check("RN can review a task", after > before, `${before} -> ${after}`);
+  await p.locator("[data-act=filt][data-v=open]").click(); await p.waitForTimeout(400);
+  await p.locator("[data-act=complete]").first().click(); await p.waitForTimeout(300); await p.selectOption("#c-out", "Unable to complete"); await p.waitForTimeout(100); await p.click("button[form=cf]"); await p.waitForTimeout(900);
+  check("a task can be closed as unable to complete, with a reason", db.rows("tasks").some(t => Object.values(t.data.done || {}).some(d => d.status === "Unable to complete" && d.by && /Grace/.test(d.by))));
+  await p.locator("[data-act=taskmore]").first().click(); await p.waitForTimeout(300); await p.selectOption("#ta-act", "transfer"); await p.selectOption("#ta-to", { label: "Peter Okafor, RN" }); await p.fill("#ta-why", "Floating to another hall this afternoon"); await p.click("button[form=taf]"); await p.waitForTimeout(900);
+  check("a nurse can transfer a task with a reason", db.rows("tasks").some(t => (t.data.history || []).some(h => h.action === "Transferred")));
+
   console.log("Session");
   await p.reload(); await p.waitForTimeout(3000); check("still signed in after reload", (await p.locator("nav.rail").count()) > 0);
   await p.locator("[data-act=menu]").click(); await p.waitForTimeout(200); await p.locator("[data-act=signout]").click(); await p.waitForTimeout(1500);
   check("sign out returns to sign-in", (await p.locator("#lg-email").count()) > 0 && db.email === null);
   check("no page errors", errs.length === 0, errs.slice(0, 4).join(" | "));
+  await ctx.close(); await legacySmoke(b);
   await b.close();
   console.log(failed ? `\n${failed} check(s) failed` : "\nAll checks passed"); process.exit(failed ? 1 : 0);
 })().catch(e => { console.log("FAILED", e.message.split("\n")[0]); process.exit(1); });

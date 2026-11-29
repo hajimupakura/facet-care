@@ -93,7 +93,7 @@ Every module will be labelled in the app and in this file as working, partial, d
 
 ## 5. Progress log
 
-### Stage 1 — branch `upgrade/phase-1` (awaiting owner approval; not yet live)
+### Stage 1 — live since 2026-11-29
 
 | Item | Status | Notes |
 |---|---|---|
@@ -107,3 +107,13 @@ Every module will be labelled in the app and in this file as working, partial, d
 | Structured tables (§43), task engine (§41), frontline additions | Planned | Next stage. |
 
 Known limitations of this stage: staff created in the app cannot sign in yet; the sign-in screen can read the staff directory before sign-in; an Administrator or DON who manages staff accounts can change roles (by design, and recorded in the audit trail); stock photography licences on the homepage are still to be confirmed. Synthetic data only; no HIPAA or SOC 2 claim is made.
+
+### Stage 2a — branch `upgrade/phase-2` (awaiting owner approval; not yet live)
+
+| Item | Status | Notes |
+|---|---|---|
+| Structured tables (§43) | Partial | Residents, staff, tasks, clinical events, medication record, assessments, wounds and the audit trail have their own tables with typed columns, constraints and links. Vital signs, medications, orders and care plans are still parts of the resident record. Migration `0003` is written and unit-checked in the browser tests; its run against the real database is pending. |
+| Audit trail (§39) | Working after migration | Insert-only; the database stamps the real person and time whatever the browser sends. |
+| Sign-in directory | Working after migration | Before sign-in only demo accounts' names and roles are visible; no password data is stored in the app's tables. |
+| Task engine (§34) | Partial | Statuses: Scheduled, Pending, In progress, Completed, Declined, Unable to complete, Awaiting review, Escalated, Deferred, Transferred (recorded in history), Cancelled; reasons required; nurse review list for declined, not-done and escalated tasks. Not yet: "Awaiting response", approvals by a second person, automatic escalation rules, notifications. |
+| Frontline additions | Planned | Treatment record, STNA intake/output and meals, two-person assist, charge-nurse mode. |

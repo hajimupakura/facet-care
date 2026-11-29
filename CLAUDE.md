@@ -10,7 +10,7 @@ Role-based AI co-pilot and clinical workspace for nursing homes. **Demo only: al
 ## Layout
 - `app/page.tsx` — marketing homepage. Markup in `lib/site-markup.ts`, behaviour in `public/site/site.js`, styles in `public/site/site.css`. Demo form inserts into `public.demo_requests`.
 - `app/app/page.tsx` + `components/FacetApp.tsx` — the workspace. The interface is the original vanilla-JS app in `public/facet/app.js` / `app.css`, loaded on the client.
-- `lib/claude-shim.ts` — data layer. Exposes a document-store API (`doc/collection/where/orderBy/limit/onSnapshot/set/update/delete`) as `window.claude.use("db")`, backed by `public.docs (collection, id, data jsonb)` with an in-memory cache and Realtime.
+- `lib/claude-shim.ts` — data layer. Exposes a document-store API (`doc/collection/where/orderBy/limit/onSnapshot/set/update/delete`) as `window.claude.use("db")` with an in-memory cache and Realtime. Clinical collections map to their own tables (`residents`, `staff`, `tasks`, `events`→`clinical_events`, `mar`→`mar_entries`, `udas`→`assessments`, `wounds`, `audit`→`audit_log`); everything else is a row in `public.docs (collection, id, data jsonb)`. It also runs on a database that has not had migration 0003 (everything in `docs`), so code can be released before the database is migrated.
 - `legacy/*.source.html` — the original single-file app and website. **`public/facet/*`, `public/site/*` and `lib/*-markup.ts` are generated** from them by `npm run build:legacy` (`scripts/build-legacy.py`), which also applies the palette, the editorial styling and the Supabase sign-in patches. Change the sources or the script, then regenerate; don't hand-edit generated files.
 - `supabase/migrations/0001_init.sql`, `supabase/seed.sql` — schema, RLS, starter data, demo auth users.
 
@@ -22,7 +22,8 @@ Role-based AI co-pilot and clinical workspace for nursing homes. **Demo only: al
 
 ## Data and permissions
 - Demo facility: `npm run seed` runs `scripts/seed/generate.py` (100 fictional residents, 25 per hall: Ruby 101–125 long-term care, Emerald 201–225 memory care, Sapphire 301–325 long-term care, Diamond 401–425 skilled rehab), embeds the result in `legacy/app.source.html` and regenerates `public/facet/seed.json`. Hall ids (`100`–`400`) are keys only; behaviour keys off the hall's `kind` / `unit`, never the id or the facility name.
-- Permissions are enforced in the database by `supabase/migrations/0002_role_permissions.sql` (row rules + the `fc_guard_docs` trigger for parts of a resident record). `PERMS` in the app source only decides what to show. Change both together, and keep `tests/permissions.js` (the test mirror) in step.
+- Structured tables (`0003_structured_tables.sql`) keep each record as `data jsonb` plus typed generated columns with constraints (known medication statuses, a reason when a dose is not given, one resident per bed, residents must be marked fictional, links to residents). `audit_log` is insert-only and stamps the real actor and time.
+- Permissions are enforced in the database (`0002`, `0003`): row rules per table plus the `fc_stamp` / `fc_guard_docs` triggers for field-level rules. `PERMS` in the app source only decides what to show. Change both together, and keep `tests/permissions.js` (the test mirror) in step.
 - A sign-in is tied to its staff record through `public.staff_auth`, which the public API cannot write. New demo accounts need a row there.
 - The data layer (`lib/claude-shim.ts`) changes existing records with UPDATE and adds new ones with INSERT so the right rule applies to each.
 
@@ -32,9 +33,11 @@ Role-based AI co-pilot and clinical workspace for nursing homes. **Demo only: al
 - Work on a branch, share the Vercel preview, and merge to `main` (production) only when the owner approves. Preview and production share one database, so database migrations and demo-data reloads are part of the go-live step, not the preview.
 
 ## Known gaps / next steps
-- Staff added in the app do not get a sign-in yet (needs a server-side function); the sign-in screen still reads the staff directory, including the demo password hashes, before sign-in.
+- Task engine: outcomes live on the task per day (`done[day] = {status, reason, by, ts, doc, review}`, plus `started`, `escalated`, `defer`, `history`, `cancelled`). Frontline roles may set `done`, `started`, `escalated`; defer/transfer/cancel need a licensed nurse or therapist (UI `canManageTask`, database `fc_stamp`).
+- Staff added in the app do not get a sign-in yet (needs a server-side function). Before sign-in only demo accounts' names and roles are readable (`staff_public`); password hashes are no longer stored.
 - Collaboration areas (messages, recognition, checklists, templates, quality projects) are writable by any active staff member; leadership-only actions there are still enforced in the interface only.
-- Data is one JSONB document table; normalising into typed tables is the next stage, then the task engine.
+- Vital signs, medications, orders and care plans still live inside the resident record (guarded field by field); splitting them into their own tables is future work.
+- Frontline additions still to build: treatment record, STNA intake/output and meals, two-person assist, charge-nurse mode.
 - Only 8 of the 39 roles in `docs/UPGRADE_SPEC.md` exist. See `docs/GAP_ANALYSIS.md`.
 - UI is not yet rewritten as React components.
 - PointClickCare integration, HIPAA-eligible hosting and BAAs are prerequisites for real data.
