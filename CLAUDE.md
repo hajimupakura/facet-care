@@ -15,6 +15,7 @@ Role-based AI co-pilot and clinical workspace for nursing homes. **Demo only: al
 - `supabase/migrations/0001_init.sql`, `supabase/seed.sql` — schema, RLS, starter data, demo auth users.
 
 ## Conventions
+- Homepage: the current design is the owner's third version (`legacy/site.source.html`; earlier ones are kept beside it). The live-site wiring (links to `/app`, the demo-request dialog, photo fallback) is written in that source.
 - Look: editorial. Navy `#172b49`, slate blue `#42658c`, warm beige `#e4d4b9` / `#f5f2ed`, Georgia serif headings, Arial body, squared corners. The homepage design comes from the owner's `legacy/site.source.html`; the app is matched to it in `scripts/build-legacy.py` (`ED`, `ED_CSS`). The owner does not want green/teal accents. Hall gem colours (Ruby, Diamond, Emerald, Sapphire) and semantic status colours are separate from the accent.
 - Each role (DON/ADON, RN, LPN, Med Tech, STNA/CNA, Therapy, Administrator) sees only what fits its job; see `roleKind()`, `ROLE_NAV` and the role views in the app source.
 - AI never prescribes, changes doses, discontinues meds, marks doses given, signs notes or codes the MDS. Keep that rule in any new feature.

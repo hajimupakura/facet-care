@@ -100,26 +100,10 @@ js = js.replace("Downloading isn't available in this view. Open the page in clau
 
 wr("public/facet/app.css", css); wr("public/facet/app.js", js); wr("public/facet/seed.json", seed); wr("lib/app-markup.ts", "export const APP_MARKUP = " + json.dumps(markup) + ";\n")
 
-# ---------------- website (editorial design supplied by the owner) ----------------
+# ---------------- website (design supplied by the owner; live-site wiring is in the source) ----------------
 site = rd("legacy/site.source.html")
 scss = "\n".join(re.findall(r"<style>(.*?)</style>", site, re.S))
 body = site[site.index("<body>") + 6: site.rindex("<script>")].strip()
 sjs = site[site.rindex("<script>") + 8: site.rindex("</script>")]
-def srep(t, a, b):
-    assert t.count(a) == 1, (t.count(a), a[:80]); return t.replace(a, b)
-body = srep(body, "<p>Prepare your inquiry. This prototype does not send information to a server.</p>", "<p>Tell us about your facility and we'll be in touch to set a time. Please don't include resident information.</p>")
-body = srep(body, '<button type="submit">Prepare inquiry file</button>', '<button type="submit" id="demoSubmit">Request my demo</button>')
-a = sjs.index("document.querySelector('#demoForm').addEventListener")
-sjs = sjs[:a] + """document.querySelector('#demoForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const f = e.target, data = Object.fromEntries(new FormData(f)), status = document.querySelector('#formStatus'), btn = document.querySelector('#demoSubmit');
-  btn.disabled = true; btn.textContent = 'Sending…'; status.textContent = '';
-  let saved = false;
-  try { if (window.__fcDemoRequest) saved = await window.__fcDemoRequest({ name: data.name, email: data.email, facility: data.org, interests: [data.plan] }); } catch (err) { console.warn(err); }
-  btn.disabled = false; btn.textContent = 'Request my demo';
-  if (saved) { f.reset(); status.textContent = "Thank you. Your request was received and we'll be in touch."; }
-  else status.textContent = "We couldn't send your request just now. Check your connection and try again.";
-});
-"""
-scss = "img{max-width:100%}[hidden]{display:none!important}\n" + scss + "\n.image-tile>h3{padding:0 24px;margin:20px 0 8px}.image-tile>p{padding:0 24px 24px;margin:0}\n"
+scss = "img{max-width:100%}[hidden]{display:none!important}\n" + scss + "\n"
 wr("public/site/site.css", scss); wr("public/site/site.js", sjs); wr("lib/site-markup.ts", "export const SITE_MARKUP = " + json.dumps(body) + ";\n")
