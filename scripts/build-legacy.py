@@ -107,11 +107,8 @@ body = site[site.index("<body>") + 6: site.rindex("<script>")].strip()
 sjs = site[site.rindex("<script>") + 8: site.rindex("</script>")]
 def srep(t, a, b):
     assert t.count(a) == 1, (t.count(a), a[:80]); return t.replace(a, b)
-body = srep(body, '<a class="btn" href="https://facet-care.vercel.app/app">Open existing Facet workspace ↗</a><p class="notice">The existing application is separate from this prototype.</p>', '<a class="btn" href="/app">Open the live demo</a><p class="notice">Sign in with any demo account. Every resident is fictional.</p>')
-body = srep(body, '<div class="links"><a href="#platform">Platform</a>', '<div class="links"><a href="/app">Sign in</a><a href="#platform">Platform</a>')
 body = srep(body, "<p>Prepare your inquiry. This prototype does not send information to a server.</p>", "<p>Tell us about your facility and we'll be in touch to set a time. Please don't include resident information.</p>")
 body = srep(body, '<button type="submit">Prepare inquiry file</button>', '<button type="submit" id="demoSubmit">Request my demo</button>')
-body = srep(body, "© 2026 Facet Care · Website concept · No real patient data", "© 2026 Facet Care · Demonstration product · No real patient data")
 a = sjs.index("document.querySelector('#demoForm').addEventListener")
 sjs = sjs[:a] + """document.querySelector('#demoForm').addEventListener('submit', async e => {
   e.preventDefault();
