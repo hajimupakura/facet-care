@@ -326,3 +326,16 @@ nav{gap:10px 22px;font-size:15px}.hero p.small{font-size:13px;margin-top:18px}.v
 .v5 .frame img{width:100%;display:block}
 @media(max-width:760px){.v5 .teams{font-size:13px}}
 
+/* product screenshots, and tidy-ups */
+.shots{background:#fff}.shots-wrap{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:28px;align-items:start}
+.shots-tabs{display:flex;flex-direction:column;border-top:1px solid #ddd9d1}
+.shots-tabs button{font:inherit;text-align:left;background:transparent;border:0;border-bottom:1px solid #ddd9d1;border-left:3px solid transparent;padding:14px 14px;cursor:pointer;color:#526174;display:flex;flex-direction:column;gap:3px}
+.shots-tabs button b{font-family:Georgia,serif;font-weight:400;font-size:18px;color:#172b49}.shots-tabs button span{font-size:13px;line-height:1.45;display:none}
+.shots-tabs button[aria-selected=true]{background:#f5f2ed;border-left-color:#a18a65}.shots-tabs button[aria-selected=true] span{display:block}.shots-tabs button:hover{background:#f5f2ed}
+.shot-frame{margin:0;border:1px solid #ddd9d1;background:#f5f2ed;box-shadow:0 18px 40px -24px rgba(23,43,73,.45)}.shot-frame img{display:block;width:100%;height:auto;aspect-ratio:1200/750}
+.shot-frame figcaption{padding:12px 16px;font-size:13px;color:#526174;border-top:1px solid #ddd9d1;background:#fff}.shot-frame figcaption a{color:#172b49;font-weight:bold;white-space:nowrap}
+a.module-cta{display:block;background:#172b49;color:#fff;text-decoration:none}a.module-cta h3{color:#fff}a.module-cta p{color:#d8e0ea}a.module-cta b{color:#e4d4b9}a.module-cta:hover{background:#21395e}
+.trust-tight{padding-top:40px}.found-side{min-width:0}.found-side .found-photo{margin-top:22px}
+.tabbar button{padding:12px 12px}
+@media(max-width:900px){.shots-wrap{grid-template-columns:1fr;gap:16px}.shots-tabs{flex-direction:row;overflow-x:auto;border-top:0;border-bottom:1px solid #ddd9d1;scrollbar-width:none}.shots-tabs button{border-bottom:0;border-left:0;border-top:3px solid transparent;white-space:nowrap;padding:10px 12px}.shots-tabs button b{font-size:15px}.shots-tabs button[aria-selected=true]{border-top-color:#a18a65}.shots-tabs button[aria-selected=true] span{display:none}}
+

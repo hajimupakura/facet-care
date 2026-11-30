@@ -48,6 +48,10 @@ async function legacySmoke(b) {
   await p.goto(BASE + "/"); await p.waitForTimeout(1500);
   check("homepage renders", (await h1()).length > 5, await h1());
   check("no green accent", !/^#0[0-9a-f]?[89a-f]/i.test(await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim())));
+  await p.locator("#product").scrollIntoViewIfNeeded(); await p.waitForTimeout(600); await p.locator('.shots-tabs button[data-shot="floorplan"]').click(); await p.waitForTimeout(900);
+  check("homepage shows real product screenshots", (await p.locator(".shots-tabs button").count()) === 6 && /app-floorplan\.jpg$/.test(await p.locator("#shotImg").getAttribute("src")) && (await p.evaluate(() => document.getElementById("shotImg").naturalWidth)) === 1200);
+  await p.locator("#trust").scrollIntoViewIfNeeded(); await p.waitForTimeout(700);
+  check("homepage photos load and the module grid has no empty cell", (await p.evaluate(() => [...document.querySelectorAll("main img")].filter(i => i.complete && i.naturalWidth > 0).length)) >= 3 && (await p.evaluate(() => document.querySelector("#trust img").naturalWidth)) > 0 && (await p.locator(".modules > *").count()) % 3 === 0);
   const m = await ctx.newPage(); await m.setViewportSize({ width: 390, height: 844 }); await m.goto(BASE + "/"); await m.waitForTimeout(1000);
   check("homepage fits a phone", !(await m.evaluate(() => document.documentElement.scrollWidth > innerWidth))); await m.close();
 
