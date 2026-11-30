@@ -1827,7 +1827,7 @@ function workingStyle(rv) {
 // ---------- facility pulse on the Command Center ----------
 function demoOutdated() { try { const sd = seedData(); const want = sd.config.facility.halls.map(h => h.name).join(), have = halls().map(h => h.name).join(); return want !== have || !Object.keys(S.posts || {}).length && false || staleDays() >= 2 || !Object.values(S.staff).some(x => x.demo === false); } catch { return false; } }
 function nosPulse(m) {
-  const upd = demoOutdated() ? `<div class="banner-up"><div><b>New demo data is ready.</b> <span class="muted small">Reload the fictional facility so the halls, staff and dates match this version.</span></div><button class="btn pri sm" data-act="refreshdemo">Update demo data</button></div>` : "";
+  const upd = demoOutdated() ? `<div class="banner-up"><div><b>New demo data is ready.</b> <span class="muted small">${S.session.role === "DON" ? "Reload the fictional facility so the halls, staff and dates match this version." : "Only the Director of Nursing account can reload the fictional facility. Switch to it, then choose Update demo data."}</span></div>${S.session.role === "DON" ? `<button class="btn pri sm" data-act="refreshdemo">Update demo data</button>` : S.staff.don && S.staff.don.demo ? `<button class="btn pri sm" data-act="switchrole" data-sid="don">Switch to the DON account</button>` : ""}</div>` : "";
   const hs = halls().map(h => { const rs = residents(h.id), al = new Set(allAlerts(h.id).filter(a => a.tier >= 2).map(a => a.rid)).size; const onShift = staffList().filter(s => s.hall === h.id && s.role !== "Administrator").length; return `<a class="pulse-h" href="#hall-${h.id}" style="--c:${esc(h.color)}"><span class="tiny faint">${esc(h.name)}</span><b>${rs.length}</b><span class="tiny ${al ? "t-urg" : "faint"}">${al ? al + " need attention" : "Stable"} · ${onShift} staff</span></a>`; }).join("");
   const ann = needsAck(), latest = postsSorted()[0], openS = shiftsAll().filter(s => s.status !== "Filled" && canWork(s)), desk = isLeader() ? deskItems().filter(d => d.status !== "Resolved").length : deskItems().filter(d => (d.replies || []).length && d.status !== "Resolved").length;
   const kud = kudosAll().filter(k => k.to === S.session.sid && Date.now() - k.ts < 7 * DAY);
@@ -3786,6 +3786,7 @@ function rebaseSeed(seed) {
 async function refreshDemo(btn) {
   if (window.__resetDemo) return window.__resetDemo();
   const seed = seedData(); if (!seed || !S.db) return toast("Demo data isn't available in this view.", true);
+  if (S.session.role !== "DON") return toast("Only the Director of Nursing account can reload the demo facility. Switch to don@facet.demo first.", true);
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Refreshing…'; }
   try {
     const data = rebaseSeed(seed);
@@ -3794,7 +3795,7 @@ async function refreshDemo(btn) {
     await S.db.doc("config/facility").update({ seededAt: Date.now() });
     await nosSeed(true, data.staff);
     audit("Refreshed demo data", "All halls"); toast("Demo data refreshed — dated today");
-  } catch (e) { console.warn(e); toast("Refresh didn't finish. Try again.", true); }
+  } catch (e) { console.warn(e); toast(e && e.code === "not_granted" ? "Refresh stopped: this account is not allowed to replace some records. Use the Director of Nursing account." : "Refresh did not finish. Try again.", true); }
   if (btn) { btn.disabled = false; btn.textContent = "Refresh demo data"; }
 }
 const staleDays = () => S.cfg && S.cfg.demo && S.cfg.seededAt ? Math.floor((Date.now() - S.cfg.seededAt) / DAY) : 0;

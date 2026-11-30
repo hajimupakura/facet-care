@@ -26,6 +26,8 @@ async function legacySmoke(b) {
   await p.goto(BASE + "/app"); await p.waitForTimeout(3000);
   await p.locator('[data-act=fill][data-email="don@facet.demo"]').click(); await p.waitForTimeout(2500);
   await p.locator("[data-act=loaddemo]").click(); await p.waitForFunction(() => document.querySelector("nav.rail"), null, { timeout: 180000 }).catch(() => {}); await p.waitForTimeout(8000);
+  const w0 = db.writes; await p.locator("[data-act=menu]").click(); await p.waitForTimeout(200); await p.locator("[data-act=refreshdemo]").first().click(); await p.waitForFunction(() => /refreshed/i.test(document.body.innerText), null, { timeout: 180000 }).catch(() => {}); await p.waitForTimeout(1500);
+  check("DON can reload the demo facility on the earlier layout", db.rows("residents").length === 100 && db.writes > w0 + 400 && db.refused.length === 0, `${db.writes - w0} writes; ${db.refused.slice(0, 3).join("; ")}`);
   check("loads and runs on the earlier layout", db.rows("residents").length === 100 && db.refused.length === 0, db.rows("residents").length + " residents; " + db.refused.slice(0, 3).join("; "));
   await p.goto(BASE + "/app#tasks"); await p.waitForTimeout(800); check("tasks page on the earlier layout", /nurse review/i.test(await p.locator("body").innerText()) && errs.length === 0, errs.slice(0, 2).join(" | "));
   await ctx.close();
@@ -79,11 +81,18 @@ async function legacySmoke(b) {
   const beds = await p.evaluate(() => [...document.querySelectorAll("#ad-bed option")].map(o => o.textContent));
   check("admissions offers only the open bed", beds.length === 1 && /25-B$/.test(beds[0] || ""), beds.join(","));
 
+  console.log("Reloading the demo facility");
+  await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(600);
+  const n0 = db.writes; await p.locator("[data-act=menu]").click(); await p.waitForTimeout(200); await p.locator("[data-act=refreshdemo]").first().click(); await p.waitForFunction(() => /refreshed/i.test(document.body.innerText), null, { timeout: 180000 }).catch(() => {}); await p.waitForTimeout(1500);
+  check("DON can reload the demo facility", db.rows("residents").length === 100 && db.writes > n0 + 400 && db.refused.length === 0, `${db.writes - n0} writes; ${db.refused.slice(0, 3).join("; ")}`);
+
   console.log("Permissions are enforced by the database, not just hidden in the interface");
   const rid = res[0].id, base = db.store.get("residents\u0000" + rid).data;
   check("DON can change alert parameters", (await tryDb("residents/" + rid, "update", { params: { ...base.params, sbpHi: 165 } })) === "saved");
   await switchTo("cna");
   check("switching role signs in as that account", db.email === "cna@facet.demo", db.email);
+  await p.locator("[data-act=menu]").click(); await p.waitForTimeout(200);
+  check("other roles are not offered a demo reload", (await p.locator("[data-act=refreshdemo]").count()) === 0); await p.reload(); await p.waitForTimeout(3000);
   check("STNA can record vital signs", (await tryDb("residents/" + rid, "update", { vitals: [...base.vitals, { ts: Date.now(), by: "test", hr: 72 }] })) === "saved");
   check("STNA cannot change medications", (await tryDb("residents/" + rid, "update", { meds: [] })) === "not_granted");
   check("STNA cannot document a medication", (await tryDb("mar/test_cna", "set", { rid, status: "Administered" })) === "not_granted");
