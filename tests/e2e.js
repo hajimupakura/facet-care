@@ -83,7 +83,7 @@ async function legacySmoke(b) {
 
   console.log("DON landing page");
   await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(900);
-  const home = await p.locator(".page").first().innerText(), rail = await p.locator("nav.rail").innerText();
+  const home = await p.locator(".page").first().innerText(), rail = await p.locator("nav.rail").textContent();
   check("DON lands on the leadership page with all six sections", ["Facility at a glance", "Clinical exceptions", "Follow-through by hall", "Compliance due", "People", "Morning meeting"].every(x => home.toLowerCase().includes(x.toLowerCase())));
   check("leadership shortcuts replace the nurse buttons", (await p.locator(".lead-go").count()) === 5 && !/Plan & start med pass|Record vitals/i.test(home));
   check("med-pass tools sit under 'Covering the floor'", /covering the floor[\s\S]*eMAR & Med Pass/i.test(rail) && !/Facility overview/i.test(rail));
@@ -92,6 +92,13 @@ async function legacySmoke(b) {
   await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(500); await p.locator(".lead-go[data-act=tasklist]").click(); await p.waitForTimeout(600);
   check("Nurse review shortcut opens the review list", (await p.locator("[data-act=filt][data-v=review][aria-pressed=true]").count()) === 1);
 
+  await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(500);
+  const gN = await p.locator(".navg-h").count(), fac = p.locator('.navg-h[data-g="Facility"]'), facOpen = (await fac.getAttribute("aria-expanded")) === "true";
+  await fac.click(); await p.waitForTimeout(300); const toggled = ((await fac.getAttribute("aria-expanded")) === "true") !== facOpen;
+  if ((await fac.getAttribute("aria-expanded")) === "true") { await fac.click(); await p.waitForTimeout(300); }
+  const hiddenWhenShut = !(await p.locator('nav.rail a[href="#shifts"]').isVisible());
+  await p.goto(BASE + "/app#shifts"); await p.waitForTimeout(600);
+  check("the side menu groups open and close as drop-downs", gN >= 5 && toggled && hiddenWhenShut && (await p.locator('nav.rail a[href="#shifts"]').isVisible()) && (await p.locator('.navg-h[data-g="My Shift"]').count()) === 1, gN + " groups");
   console.log("Reloading the demo facility");
   await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(600);
   const n0 = db.writes; await p.locator("[data-act=menu]").click(); await p.waitForTimeout(200); await p.locator("[data-act=refreshdemo]").first().click(); await p.waitForFunction(() => /refreshed/i.test(document.body.innerText), null, { timeout: 180000 }).catch(() => {}); await p.waitForTimeout(1500);

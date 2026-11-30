@@ -364,7 +364,14 @@ function shell() {
   ].filter(Boolean).filter(n => typeof n === "string" || navAllowed(n[0])).filter((n, i, arr) => typeof n !== "string" || (arr[i + 1] && typeof arr[i + 1] !== "string"));
   const cur = S.view.startsWith("r-") ? "hall-" + (S.res[S.view.slice(2)] || {}).hall : S.view === "dashboard" && roleKind() === "leader" ? "myshift" : S.view;
   const link = n => `<a href="#${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ""}>${n[2]}${esc(n[1])}${n[3] ? `<span class="ct">${n[3]}</span>` : ""}</a>`;
-  const firstHall = nav.findIndex(n => typeof n !== "string" && n[0].startsWith("hall-")); const rail = nav.map((n, i) => typeof n === "string" ? `<div class="label grp">${esc(n)}</div>` : (i === firstHall ? '<div class="label grp">Halls</div>' : "") + link(n)).join("");
+  const firstHall = nav.findIndex(n => typeof n !== "string" && n[0].startsWith("hall-")); // The side menu is grouped into drop-downs. Each person's open and closed groups are remembered on this device.
+  const groups = []; let grp = { name: "My Shift", items: [] };
+  nav.forEach((n, i) => { if (typeof n === "string") { if (grp.items.length) groups.push(grp); grp = { name: n, items: [] }; } else { if (i === firstHall) { if (grp.items.length) groups.push(grp); grp = { name: "Halls", items: [] }; } grp.items.push(n); } });
+  if (grp.items.length) groups.push(grp);
+  const navState = navGroups(), curGrp = (groups.find(g => g.items.some(n => n[0] === cur)) || {}).name;
+  if (curGrp && MS.navView !== cur) { MS.navView = cur; if (navState[curGrp] === false) { navState[curGrp] = true; saveNavGroups(navState); } }   // going to a page opens its group
+  const rail = groups.map((g, gi) => { const open = navState[g.name] != null ? navState[g.name] : (gi === 0 || g.name === curGrp), ct = g.items.reduce((a, n) => a + (+n[3] || 0), 0);
+    return `<div class="navg ${open ? "open" : ""}"><button type="button" class="label grp navg-h" data-act="navgrp" data-g="${esc(g.name)}" aria-expanded="${open}"><span>${esc(g.name)}</span>${!open && ct ? `<span class="ct">${ct}</span>` : ""}<svg class="navg-c" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="navg-b" ${open ? "" : "hidden"}>${g.items.map(link).join("")}</div></div>`; }).join("");
   const tabs = roleKind() === "leader" ? [["myshift", "Command", I.me], ["standup", "Meeting", I.list], ["tasks", "Tasks", I.list], ["messages", "Messages", I.chat]] : [myShiftAllowed() ? ["myshift", "Command", I.me] : ["dashboard", "Home", I.home], can("meds") ? ["medpass", "Med Pass", I.pill] : ["hall-" + (S.session.hall || (halls()[0] || {}).id), "My hall", I.hall], ["checkoff", "Check-off", I.check], can("ai") ? ["ask", "Ask AI", I.chat] : ["tasks", "Tasks", I.list]];
   const initialsOf = S.session.name.split(" ").map(x => x[0]).slice(0, 2).join("");
   return `<header class="top"><div class="top-in">
@@ -2109,6 +2116,8 @@ function shiftDimBars(dims) {
   return `<div class="panel-b pf-dims">${(dims || []).map(([l, v]) => `<div class="pf-dim"><span class="small">${esc(l)}</span><span class="pf-bar"><i style="width:${Math.max(0, Math.min(100, v))}%" class="${v < 70 ? "bad" : v < 90 ? "warn" : ""}"></i></span><b class="mono">${Math.round(v)}%</b></div>`).join("") || `<div class="muted small">Nothing has come due yet this shift.</div>`}</div>`;
 }
 
+function navGroups() { try { return (JSON.parse(localStorage.getItem("fc_navgrp") || "{}") || {})[S.session.sid] || {}; } catch { return {}; } }
+function saveNavGroups(st) { try { const all = JSON.parse(localStorage.getItem("fc_navgrp") || "{}") || {}; all[S.session.sid] = st; localStorage.setItem("fc_navgrp", JSON.stringify(all)); } catch {} }
 function view() {
   const v = S.view;
   if (v === "dashboard") return dashboardView();
@@ -3684,6 +3693,7 @@ function closeDrawer() { S.drawerOpen = false; renderDrawer(); }
 // Actions (delegated)
 // ======================================================================
 const ACT = {
+  navgrp: el => { const st = navGroups(), g = el.dataset.g; st[g] = el.getAttribute("aria-expanded") !== "true"; saveNavGroups(st); render(); },
   fpfilter: el => { S.fpFilter = el.dataset.k; render(); },
   avweek: el => { S.avWeek = Math.max(0, Math.min(7, (S.avWeek || 0) + (+el.dataset.d))); render(); },
   briefcopy: async () => { try { await navigator.clipboard.writeText(briefText(briefData(), true)); toast("Brief copied"); } catch { toast("Copy isn't available in this browser. Use Print instead.", true); } },
