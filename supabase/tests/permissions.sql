@@ -116,6 +116,23 @@ select public._fc_expect('a stored password is stripped', $q$update public.staff
 select public._fc_expect('... and is not there afterwards', $q$select 1 from public.staff where data ? 'pw'$q$, 'denied');
 reset role;
 
+-- Time off (0004): a person files and withdraws their own request; only leadership decides it.
+select public._fc_login('cna@facet.demo'); set local role authenticated;
+select public._fc_expect('STNA asks for time off', $q$insert into public.docs (collection, id, data) values ('timeoff', '_o1', '{"sid":"cna","status":"Requested","from":"2026-12-10","to":"2026-12-11"}')$q$, 'ok');
+select public._fc_expect('STNA cannot file a request that is already approved', $q$insert into public.docs (collection, id, data) values ('timeoff', '_o2', '{"sid":"cna","status":"Approved","from":"2026-12-10","to":"2026-12-11"}')$q$, 'denied');
+select public._fc_expect('STNA cannot file a request for someone else', $q$insert into public.docs (collection, id, data) values ('timeoff', '_o3', '{"sid":"lpn","status":"Requested","from":"2026-12-10","to":"2026-12-11"}')$q$, 'denied');
+select public._fc_expect('STNA cannot approve their own request', $q$update public.docs set data = jsonb_set(data, '{status}', '"Approved"') where collection = 'timeoff' and id = '_o1'$q$, 'denied');
+reset role;
+select public._fc_login('lpn@facet.demo'); set local role authenticated;
+select public._fc_expect('another staff member cannot see the request', $q$select 1 from public.docs where collection = 'timeoff' and id = '_o1'$q$, 'denied');
+reset role;
+select public._fc_login('adon@facet.demo'); set local role authenticated;
+select public._fc_expect('ADON approves the request', $q$update public.docs set data = jsonb_set(data, '{status}', '"Approved"') where collection = 'timeoff' and id = '_o1'$q$, 'ok');
+reset role;
+select public._fc_login('cna@facet.demo'); set local role authenticated;
+select public._fc_expect('STNA cannot change a decided request', $q$update public.docs set data = jsonb_set(data, '{status}', '"Withdrawn"') where collection = 'timeoff' and id = '_o1'$q$, 'denied');
+reset role;
+
 -- A person holding two roles gets both; a deactivated account gets nothing.
 update public.staff set data = data || '{"roles":["CNA","Med Tech"]}' where id = 'cna';
 select public._fc_login('cna@facet.demo'); set local role authenticated;

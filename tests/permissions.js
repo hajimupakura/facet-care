@@ -1,5 +1,5 @@
 /**
- * A JavaScript mirror of the rules in supabase/migrations (0002 and 0003), used only by the in-browser fake database
+ * A JavaScript mirror of the rules in supabase/migrations (0002, 0003 and 0004), used only by the in-browser fake database
  * in the tests. The SQL is the real rule; supabase/tests/permissions.sql checks the SQL itself.
  */
 const has = (roles, ...list) => roles.some(r => list.includes(r));
@@ -15,6 +15,7 @@ exports.canRead = (me, col, data) => {
   if (col === "reminders") return data.sid === me.sid;
   if (col === "shiftreviews") return data.sid === me.sid || has(r, "DON", "ADON");
   if (col === "desk") return data.sid === me.sid || has(r, "DON", "ADON", "Administrator");
+  if (col === "timeoff") return data.sid === me.sid || has(r, "DON", "ADON", "Administrator");     // 0004
   return true;
 };
 exports.canInsert = (me, col, id, data) => {
@@ -30,6 +31,7 @@ exports.canInsert = (me, col, id, data) => {
   if (col === "shiftreviews" || col === "desk") return data.sid === me.sid || has(r, "DON");
   if (col === "training") return id.startsWith(me.sid + "_") || has(r, "DON", "ADON");
   if (col === "orientation") return id === me.sid || has(r, "DON", "ADON", "Administrator");
+  if (col === "timeoff") return (data.sid === me.sid && data.status === "Requested") || has(r, "DON", "ADON");   // 0004
   return true;
 };
 /** Returns null when allowed, or the reason it is refused. */
@@ -48,6 +50,7 @@ exports.updateRefusal = (me, col, id, oldData, newData) => {
     if (col === "desk") return oldData.sid === me.sid || has(r, "DON", "ADON", "Administrator");
     if (col === "training") return id.startsWith(me.sid + "_") || has(r, "DON", "ADON");
     if (col === "orientation") return id === me.sid || has(r, "DON", "ADON", "Administrator");
+    if (col === "timeoff") return oldData.sid === me.sid || has(r, "DON", "ADON", "Administrator");
     return true;
   })();
   if (!row) return "row";
@@ -58,6 +61,10 @@ exports.updateRefusal = (me, col, id, oldData, newData) => {
   } else if (col === "tasks") { if (!has(r, ...LIC, "Clinical Staff") && ch.some(k => !["done", "started", "escalated"].includes(k))) return "work only"; }
   else if (col === "mar") { if (ch.some(k => ["rid", "medId", "date", "slot"].includes(k))) return "mar identity"; }
   else if (col === "posts") { if (!has(r, "DON", "ADON", "Administrator") && ch.some(k => k !== "acks")) return "acks only"; }
+  else if (col === "timeoff") {
+    if (ch.includes("sid")) return "request owner";
+    if (!has(r, "DON", "ADON", "Administrator") && (ch.some(k => !["status", "note"].includes(k)) || oldData.status !== "Requested" || !["Requested", "Withdrawn"].includes(newData.status))) return "leadership decides";
+  }
   else if (col === "shifts") { if (!has(r, "DON", "ADON", "Administrator") && ch.some(k => k !== "requests")) return "requests only"; }
   return null;
 };

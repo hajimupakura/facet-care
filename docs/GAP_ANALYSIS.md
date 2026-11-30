@@ -117,3 +117,15 @@ Known limitations of this stage: staff created in the app cannot sign in yet; th
 | Sign-in directory | Working after migration | Before sign-in only demo accounts' names and roles are visible; no password data is stored in the app's tables. |
 | Task engine (§34) | Partial | Statuses: Scheduled, Pending, In progress, Completed, Declined, Unable to complete, Awaiting review, Escalated, Deferred, Transferred (recorded in history), Cancelled; reasons required; nurse review list for declined, not-done and escalated tasks. Not yet: "Awaiting response", approvals by a second person, automatic escalation rules, notifications. |
 | Frontline additions | Planned | Treatment record, STNA intake/output and meals, two-person assist, charge-nurse mode. |
+
+## Progress: workspace versions of the homepage samples
+
+Built in the workspace from real records (no scripted samples): Floor Plan, My Day, Morning Brief, Availability with time-off requests and approvals, live workload by hall on the leadership page, incident follow-through, performance charts, and the `/task` and `/escalate` shortcuts in Messages.
+
+| Item | Status |
+|---|---|
+| Floor Plan, My Day, Morning Brief, workload, charts | Working (read-only views of existing records) |
+| `/task`, `/escalate`, incident follow-up tasks | Working; uses the existing task and Desk rules |
+| Availability / time off | Working in the app; database rules written in `0004_time_off.sql`, not applied yet |
+| Morning Brief by e-mail or text | Not built; labelled as not connected |
+| Regular staff rotas | Not stored; the availability grid shows time off and picked-up shifts only |
