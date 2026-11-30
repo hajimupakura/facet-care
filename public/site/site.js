@@ -7,6 +7,21 @@ const scenarios=[['New admission',['Admissions verifies information','Housekeepi
 const challenges=[['Staffing and overtime','Facet Workforce'],['Documentation burden','Facet Clinical'],['Communication gaps','Facet Connect'],['Compliance readiness','Facet Compliance'],['Employee onboarding','Facet Academy'],['Disconnected departments','Facet Live'],['Leadership visibility','Facet Leadership']];challenges.forEach(([t],i)=>{let l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=i;l.append(c,' '+t);$('challengechecks').append(l)});$('assessmentform').onsubmit=e=>{e.preventDefault();let picks=[...$('challengechecks').querySelectorAll('input:checked')].map(x=>challenges[+x.value][1]);$('assessmentresult').textContent=picks.length?$('facilitytype').value+' · '+$('bedsize').value+'. Suggested pilot: '+picks.join(', ')+'. Begin with workflow discovery, baseline measures and a controlled pilot.':'Choose at least one challenge.'};
 const signatures=[['Pulse','Know what needs attention'],['Rescue','Request workload assistance'],['Flow','Organize your working day'],['Journey','Connect resident transitions'],['Ready','Prepare compliance evidence'],['Voice','Review draft dictation'],['Bridge','Connect existing systems'],['Insight','Understand operational information'],['Guide','Support new employees']];$('signaturegrid').innerHTML=signatures.map(([n,d])=>`<article class="module"><h3>Facet ${n}</h3><p>${d}</p></article>`).join('');
 
+// ---- grouped sections: build a tab bar for each group and open whichever part a link points to ----
+(function(){
+  var sets=[].slice.call(document.querySelectorAll('.tabset'));
+  function open(set,label,focus){var bar=set.querySelector('.tabbar');
+    [].forEach.call(set.children,function(c){if(c.tagName==='SECTION')c.classList.toggle('open',c.getAttribute('data-tab')===label)});
+    [].forEach.call(bar.children,function(b){var on=b.textContent===label;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;if(on&&focus)b.focus()});}
+  sets.forEach(function(set){var bar=set.querySelector('.tabbar'),labels=[];
+    [].forEach.call(set.children,function(c){var l=c.getAttribute&&c.getAttribute('data-tab');if(l&&labels.indexOf(l)<0)labels.push(l)});
+    labels.forEach(function(l){var b=document.createElement('button');b.type='button';b.setAttribute('role','tab');b.textContent=l;b.addEventListener('click',function(){open(set,l)});bar.appendChild(b)});
+    bar.addEventListener('keydown',function(e){if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;var i=labels.indexOf(bar.querySelector('[aria-selected=true]').textContent);i=(i+(e.key==='ArrowRight'?1:labels.length-1))%labels.length;open(set,labels[i],true)});
+    set.classList.add('js');open(set,labels[0]);});
+  function reveal(id){var el=id&&document.getElementById(id);if(!el)return false;var sec=el.closest('.tabset>section');if(!sec)return false;open(sec.parentNode,sec.getAttribute('data-tab'));return true}
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;var id=a.getAttribute('href').slice(1);if(reveal(id)){e.preventDefault();var set=document.getElementById(id).closest('.tabset');set.scrollIntoView();history.replaceState(null,'','#'+id)}});
+  if(location.hash&&reveal(location.hash.slice(1)))setTimeout(function(){document.getElementById(location.hash.slice(1)).closest('.tabset').scrollIntoView()},60);
+})();
 // ---- additions for the live site ----
 const demo=document.getElementById('demo');function openDemo(){document.getElementById('formStatus').textContent='';demo.showModal()}
 demo.addEventListener('click',e=>{if(e.target===demo)demo.close()});

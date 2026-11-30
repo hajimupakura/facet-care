@@ -308,6 +308,15 @@ nav{gap:10px 22px;font-size:15px}.hero p.small{font-size:13px;margin-top:18px}.v
 .v5 .sig{grid-template-columns:1fr}
 .v5 .form{padding:20px}
 }
+/* grouped sections: one open at a time, so the page stays short */
+.tabhead{padding:64px 7% 0;background:#fff}.tabhead h2{margin-bottom:10px}.tabhead p{max-width:720px;margin:0 0 22px}
+.tabbar{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #ddd9d1}
+.tabbar button{font:inherit;font-size:14px;font-weight:bold;color:#526174;background:transparent;border:1px solid transparent;border-bottom:0;padding:12px 16px;cursor:pointer;margin-bottom:-1px}
+.tabbar button:hover{color:#172b49}.tabbar button[aria-selected=true]{color:#172b49;background:#f5f2ed;border-color:#ddd9d1;box-shadow:inset 0 3px 0 #a18a65}
+.tabset.js>section{display:none}.tabset.js>section.open{display:block}
+.tabset>section{padding-top:52px}
+@media(max-width:760px){.tabhead{padding:44px 6% 0}.tabbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-right:-6%}.tabbar::-webkit-scrollbar{display:none}.tabbar button{white-space:nowrap;padding:11px 13px;font-size:13px}.tabset>section{padding-top:36px}}
+@media(max-width:760px){#solutions .grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:14px;margin:0 -6%;padding:0 6% 8px;scrollbar-width:none}#solutions .grid::-webkit-scrollbar{display:none}#solutions .grid>*{flex:0 0 84%;scroll-snap-align:center}#challenges .pain{grid-template-columns:1fr 1fr;gap:4px 18px}#challenges .pain h3{font-size:19px}}
 /* fitting the v5 sections into this page */
 .v5 .mail,.v5 .teams,.v5 .cal-wrap,.v5 .chart-card,.v5 .score,.v5 .g-card,.v5 .plan-card,.v5 .form,.v5 .fig-band,.v5 .lab-card,.v5 .tr,.v5 .sig,.v5 .next-step,.v5 .mail-stat{border-radius:0}
 .v5 .demo-note{display:block}.v5 .demo-note .ic{display:inline-grid;margin-right:8px;vertical-align:middle}
