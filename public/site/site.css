@@ -7,6 +7,7 @@ section[id],div[id]{scroll-margin-top:16px}
 nav a:hover,.more:hover{text-decoration:underline}.more{color:#42658c;font-weight:bold}
 .dark .outline{background:transparent;color:#fff;border-color:#a7b4c5}
 button.btn{font-family:inherit}
+.hero img,.split img{object-position:50% 22%}.tile img{object-position:50% 20%}
 img.img-empty{background:linear-gradient(135deg,#e9dfcd,#dfe5ec)}
 dialog{border:0;padding:30px;width:min(480px,94vw);max-height:92vh;overflow:auto;color:#172b49}dialog::backdrop{background:#172b49aa}
 label.field{display:block;margin:12px 0;font-size:14px;font-weight:bold}label.field input{display:block;width:100%;margin-top:6px;padding:11px;border:1px solid #c9cdd3;font:inherit;font-weight:normal}
