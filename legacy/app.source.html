@@ -2734,12 +2734,12 @@ function incidentSteps(e) {
     { k: "careplan", label: "Care plan reviewed since the incident", done: (r.carePlan || []).some(c => (c.ts || 0) >= e.ts) || evs.some(x => x.type === "careplan"), src: "care plan", task: [d.kind === "Fall" ? "Fall follow-up" : "Assessment", "Review the care plan after the " + String(d.kind || "incident").toLowerCase()] },
     { k: "tasks", label: "Follow-up tasks scheduled", done: tasks.length > 0, detail: tasks.length ? `${tasks.filter(t => taskDoneRec(t)).length} of ${tasks.length} done` : "", src: "tasks" },
     { k: "outcome", label: "Outcome recorded", done: !!d.outcome && d.outcome !== "Pending", src: "incident report" },
-  ];
+  ].map(s => ({ ...s, queued: !!s.task && tasks.some(t => t.incident === e.id && t.title === s.task[1]) }));   // a task for this step already exists
 }
 function incidentFollow(e) {
-  const st = incidentSteps(e), done = st.filter(s => s.done).length, lic = canManageTask() && can("incidents"), missing = st.filter(s => !s.done && s.task);
+  const st = incidentSteps(e), done = st.filter(s => s.done).length, lic = canManageTask() && can("incidents"), missing = st.filter(s => !s.done && s.task && !s.queued);
   return `<div class="inc-follow"><div class="row-between"><b>Follow-through</b><span class="tag ${done === st.length ? "info" : "warn"}">${done} of ${st.length} steps</span></div>
-    <ul class="inc-steps">${st.map(s => `<li class="${s.done ? "done" : ""}"><span class="md-tick" aria-hidden="true">${s.done ? "✓" : ""}</span><span class="grow">${esc(s.label)}${s.detail ? ` <span class="faint tiny">${esc(s.detail)}</span>` : ""}</span>${!s.done && s.mark && lic ? `<button class="btn sm" data-act="incmark" data-id="${e.id}" data-k="${s.k}">Record as done</button>` : `<span class="faint tiny">${s.done ? "" : "Not yet"}</span>`}</li>`).join("")}</ul>
+    <ul class="inc-steps">${st.map(s => `<li class="${s.done ? "done" : ""}"><span class="md-tick" aria-hidden="true">${s.done ? "✓" : ""}</span><span class="grow">${esc(s.label)}${s.detail ? ` <span class="faint tiny">${esc(s.detail)}</span>` : ""}</span>${!s.done && s.mark && lic ? `<button class="btn sm" data-act="incmark" data-id="${e.id}" data-k="${s.k}">Record as done</button>` : `<span class="faint tiny">${s.done ? "" : s.queued ? "Task created" : "Not yet"}</span>`}</li>`).join("")}</ul>
     ${lic && missing.length ? `<button class="btn sm pri" data-act="inctasks" data-id="${e.id}">Create ${missing.length} task${missing.length > 1 ? "s" : ""} for the missing steps</button>` : ""}
     <div class="faint tiny" style="margin-top:6px">Steps are read from the incident report, the chart and the task list. A nurse records each one; nothing is marked done automatically.</div></div>`;
 }
@@ -4380,7 +4380,7 @@ const ACT = {
   towithdraw: async el => { const x = (S.timeoff || {})[el.dataset.id]; if (!x || x.sid !== S.session.sid || x.status !== "Requested") return; await write(db => db.doc("timeoff/" + el.dataset.id).update({ status: "Withdrawn" }), "Request withdrawn"); },
   incmark: async el => { const e = S.events.find(x => x.id === el.dataset.id), k = el.dataset.k; if (!e || !(canManageTask() && can("incidents")) || !["provider", "family", "don"].includes(k)) return;
     if (await write(db => db.doc("events/" + e.id).update({ data: { notified: { [k]: true }, notifiedLog: { [k]: { by: by(), ts: Date.now() } } } }), "Recorded")) { audit("Recorded incident notification", rname(S.res[e.rid]), k); setTimeout(() => ACT.incidentview({ dataset: { id: e.id } }), 300); } },
-  inctasks: async el => { const e = S.events.find(x => x.id === el.dataset.id); if (!e || !(canManageTask() && can("incidents"))) return; const r = S.res[e.rid], miss = incidentSteps(e).filter(x => !x.done && x.task); if (!r || !miss.length) return;
+  inctasks: async el => { const e = S.events.find(x => x.id === el.dataset.id); if (!e || !(canManageTask() && can("incidents"))) return; const r = S.res[e.rid], miss = incidentSteps(e).filter(x => !x.done && x.task && !x.queued); if (!r || !miss.length) return;
     if (await write(async db => { for (const m of miss) { const id = uid("k"); await db.doc("tasks/" + id).set({ id, rid: r.id, hall: r.hall, title: m.task[1], type: m.task[0], due: hhmm(Math.min(Date.now() + H, slotTs("23:59"))), priority: "High", assignee: S.session.name, recurring: false, date: todayKey(), done: {}, createdBy: by(), createdAt: Date.now(), incident: e.id }); } }, `${miss.length} follow-up task${miss.length === 1 ? "" : "s"} created`)) { audit("Created incident follow-up tasks", rname(r), miss.map(m => m.task[1]).join("; ")); setTimeout(() => ACT.incidentview({ dataset: { id: e.id } }), 300); } },
   docfix: () => { closeModal(); },
   docsign: el => { S.docOverride = S.docText; closeModal(); const f = document.querySelector(`form[data-p="${el.dataset.p}"]`) || document.querySelector(`[data-form=note][data-p="${el.dataset.p}"]`); if (f) FORM.note(f); },

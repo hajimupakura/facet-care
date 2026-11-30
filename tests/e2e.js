@@ -171,6 +171,7 @@ async function legacySmoke(b) {
   const hadBtn = await p.locator("[data-act=inctasks]").count();
   if (hadBtn) { await p.locator("[data-act=inctasks]").click(); await p.waitForTimeout(1200); }
   check("a nurse can create tasks for the missing incident steps", !hadBtn || db.rows("tasks").some(t => t.data.incident), hadBtn ? "" : "nothing was missing");
+  check("the create-tasks button goes away once the tasks exist", (await p.locator("[data-act=inctasks]").count()) === 0 && (!hadBtn || /Task created/.test(await p.locator(".inc-follow").innerText())));
   await p.goto(BASE + "/app#availability"); await p.waitForTimeout(800);
   await p.click("form[data-form=tonew] button[type=submit]"); await p.waitForTimeout(900);
   const myTo = db.rows("timeoff").find(t => t.data.sid === "rn");
