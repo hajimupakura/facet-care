@@ -133,6 +133,41 @@ select public._fc_login('cna@facet.demo'); set local role authenticated;
 select public._fc_expect('STNA cannot change a decided request', $q$update public.docs set data = jsonb_set(data, '{status}', '"Withdrawn"') where collection = 'timeoff' and id = '_o1'$q$, 'denied');
 reset role;
 
+-- Direct messages (0005): only the two people in the conversation.
+select public._fc_login('rn@facet.demo'); set local role authenticated;
+select public._fc_expect('RN sends a direct message to the DON', $q$insert into public.docs (collection, id, data) values ('msgs', '_m1', '{"ch":"dm:don|rn","sid":"rn","text":"hello","ts":1}')$q$, 'ok');
+select public._fc_expect('RN cannot post into someone else''s conversation', $q$insert into public.docs (collection, id, data) values ('msgs', '_m2', '{"ch":"dm:cna|don","sid":"rn","text":"hello","ts":1}')$q$, 'denied');
+select public._fc_expect('RN still posts in a channel', $q$insert into public.docs (collection, id, data) values ('msgs', '_m3', '{"ch":"hall-100","sid":"rn","text":"hello","ts":1}')$q$, 'ok');
+reset role;
+select public._fc_login('cna@facet.demo'); set local role authenticated;
+select public._fc_expect('a third person cannot read the conversation', $q$select 1 from public.docs where collection = 'msgs' and id = '_m1'$q$, 'denied');
+select public._fc_expect('... but reads the channel', $q$select 1 from public.docs where collection = 'msgs' and id = '_m3'$q$, 'ok');
+reset role;
+select public._fc_login('don@facet.demo'); set local role authenticated;
+select public._fc_expect('the DON reads their own conversation', $q$select 1 from public.docs where collection = 'msgs' and id = '_m1'$q$, 'ok');
+reset role;
+select public._fc_login('adon@facet.demo'); set local role authenticated;
+select public._fc_expect('the ADON cannot delete a conversation they are not in', $q$delete from public.docs where collection = 'msgs' and id = '_m1'$q$, 'denied');
+reset role;
+
+-- Calendar, goals and snapshots (0006).
+select public._fc_login('rn@facet.demo'); set local role authenticated;
+select public._fc_expect('RN adds a personal goal', $q$insert into public.docs (collection, id, data) values ('goals', '_g1', '{"sid":"rn","kind":"goal","title":"x"}')$q$, 'ok');
+select public._fc_expect('RN cannot add a goal for someone else', $q$insert into public.docs (collection, id, data) values ('goals', '_g2', '{"sid":"lpn","kind":"goal","title":"x"}')$q$, 'denied');
+select public._fc_expect('RN cannot put an event on the DON''s calendar', $q$insert into public.docs (collection, id, data) values ('calendar', '_c1', '{"sid":"don","date":"2026-12-01","start":"09:00","end":"10:00","title":"x"}')$q$, 'denied');
+select public._fc_expect('RN cannot write a facility snapshot', $q$insert into public.docs (collection, id, data) values ('snapshots', '_s1', '{"date":"2026-12-01"}')$q$, 'denied');
+reset role;
+select public._fc_login('cna@facet.demo'); set local role authenticated;
+select public._fc_expect('another staff member cannot read the goal', $q$select 1 from public.docs where collection = 'goals' and id = '_g1'$q$, 'denied');
+reset role;
+select public._fc_login('admin@facet.demo'); set local role authenticated;
+select public._fc_expect('Administrator keeps their own calendar', $q$insert into public.docs (collection, id, data) values ('calendar', '_c2', '{"sid":"admin","date":"2026-12-01","start":"09:00","end":"10:00","title":"x"}')$q$, 'ok');
+select public._fc_expect('Administrator saves a snapshot', $q$insert into public.docs (collection, id, data) values ('snapshots', '_s2', '{"date":"2026-12-01"}')$q$, 'ok');
+reset role;
+select public._fc_login('don@facet.demo'); set local role authenticated;
+select public._fc_expect('the DON cannot change the Administrator''s event', $q$update public.docs set data = jsonb_set(data, '{title}', '"y"') where collection = 'calendar' and id = '_c2'$q$, 'denied');
+reset role;
+
 -- A person holding two roles gets both; a deactivated account gets nothing.
 update public.staff set data = data || '{"roles":["CNA","Med Tech"]}' where id = 'cna';
 select public._fc_login('cna@facet.demo'); set local role authenticated;

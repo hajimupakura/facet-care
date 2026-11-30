@@ -241,14 +241,14 @@ async function boot() {
   db.collection("shiftreviews").onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S.reviews = o; if (S.view === "myshift") render(); }, fail("shiftreviews"));
   db.collection("reminders").where("date", "==", todayKey()).onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S.reminders = o; render(); }, fail("reminders"));
   const nosSub = (c, k) => db.collection(c).onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S[k] = o; render(); }, fail(c));
-  nosSub("posts", "posts"); nosSub("desk", "desk"); nosSub("shifts", "shifts"); nosSub("timeoff", "timeoff"); nosSub("kudos", "kudos"); nosSub("training", "training"); nosSub("qapi", "qapi");
+  nosSub("posts", "posts"); nosSub("desk", "desk"); nosSub("shifts", "shifts"); nosSub("timeoff", "timeoff"); nosSub("calendar", "calendar"); nosSub("avail", "avail"); nosSub("snapshots", "snapshots"); nosSub("goals", "goals"); nosSub("kudos", "kudos"); nosSub("training", "training"); nosSub("qapi", "qapi");
   db.collection("msgs").orderBy("ts", "desc").limit(400).onSnapshot(s => { S.msgs = s.docs.map(d => ({ ...d.data(), id: d.id })); render(); }, fail("msgs"));
   db.collection("hub").onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S.hub = o; render(); }, fail("hub"));
   db.collection("orientation").onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S.orient = o; if (["orientation", "hub"].includes(S.view)) render(); }, fail("orientation"));
   db.collection("templates").onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S.tpl = o; if (["templates", "docs"].includes(S.view)) render(); }, fail("templates"));
   db.collection("audits").where("date", ">=", todayKey(Date.now() - 45 * DAY)).onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S.audits = o; render(); }, fail("audits"));
   db.doc("compliance/binder").onSnapshot(s => { S.binder = s.exists ? s.data() : {}; if (S.view === "survey") render(); }, fail("binder"));
-  db.collection("audit").orderBy("ts", "desc").limit(300).onSnapshot(s => { S.audit = s.docs.map(d => ({ ...d.data(), id: d.id })); if (S.view === "admin") render(); }, fail("audit"));
+  db.collection("audit").orderBy("ts", "desc").limit(300).onSnapshot(s => { S.audit = s.docs.map(d => ({ ...d.data(), id: d.id })); if (["admin", "dashboard", "myshift"].includes(S.view)) render(); }, fail("audit"));
 }
 async function write(fn, okMsg) {
   if (!S.db) { toast("Not connected to the facility database. Check your connection and reload the page.", true); return false; }
@@ -350,6 +350,7 @@ function shell() {
     ["rn", "leader", "admin"].includes(roleKind()) ? ["standup", "Morning Meeting", I.list, 0] : null,
     ["shifts", "Open Shifts", I.grid, 0],
     ["availability", "Availability", I.sheet, (() => { try { return timeoffPending().length; } catch { return 0; } })()],
+    isLeader() ? ["calendar", "Calendar", I.grid, 0] : null,
     ["survey", "Survey Ready", I.clip, (() => { try { return can("audit") ? complianceFindings().filter(f => f.sev === 3).length : 0; } catch { return 0; } })()],
     ["quality", "Quality (QAPI)", I.chart, 0],
     ["rn", "leader"].includes(roleKind()) ? ["mds", "MDS & PDPM", I.sheet, 0] : null,
@@ -1003,12 +1004,12 @@ const chMsgs = ch => (S.msgs || []).filter(m => m.ch === ch).sort((a, b) => a.ts
 const unread = ch => { const t = readMap()[ch] || 0; return chMsgs(ch).filter(m => m.ts > t && m.sid !== S.session.sid).length; };
 const postsSorted = () => Object.entries(S.posts || {}).map(([id, p]) => ({ id, ...p })).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.ts - a.ts);
 const needsAck = () => postsSorted().filter(p => p.ack && !(p.acks || {})[S.session.sid]);
-const msgUnreadTotal = () => CHANNELS().reduce((s, [c]) => s + unread(c), 0) + needsAck().length;
+const msgUnreadTotal = () => CHANNELS().reduce((s, [c]) => s + unread(c), 0) + needsAck().length + (() => { try { return myDms().reduce((s, c) => s + unread(c), 0); } catch { return 0; } })();
 
 function messagesView() {
   const ch = S.msgCh || "announce"; if (ch !== "announce") markRead(ch);
   const chans = CHANNELS();
-  const side = `<nav class="chlist"><a href="#messages" data-act="msgch" data-ch="announce" ${ch === "announce" ? 'aria-current="page"' : ""}>📣 Announcements${needsAck().length ? `<span class="ct">${needsAck().length}</span>` : ""}</a>${chans.map(([id, n]) => `<a href="#messages" data-act="msgch" data-ch="${id}" ${ch === id ? 'aria-current="page"' : ""}># ${esc(n)}${unread(id) ? `<span class="ct">${unread(id)}</span>` : ""}</a>`).join("")}<a href="#desk">🩺 DON &amp; ADON Desk</a></nav>`;
+  const side = `<nav class="chlist"><a href="#messages" data-act="msgch" data-ch="announce" ${ch === "announce" ? 'aria-current="page"' : ""}>📣 Announcements${needsAck().length ? `<span class="ct">${needsAck().length}</span>` : ""}</a>${chans.map(([id, n]) => `<a href="#messages" data-act="msgch" data-ch="${id}" ${ch === id ? 'aria-current="page"' : ""}># ${esc(n)}${unread(id) ? `<span class="ct">${unread(id)}</span>` : ""}</a>`).join("")}<a href="#desk">🩺 DON &amp; ADON Desk</a>${dmList(ch)}</nav>`;
   let main;
   if (ch === "announce") {
     const total = staffList().length;
@@ -1016,12 +1017,12 @@ function messagesView() {
     ${S.msgSummary ? `<div class="tipbox small">${md(S.msgSummary)}</div>` : ""}
     <div class="posts">${postsSorted().map(p => { const acked = (p.acks || {})[S.session.sid]; const n = Object.keys(p.acks || {}).length; return `<article class="post ${p.pinned ? "pinned" : ""} ${p.ack && !acked ? "need" : ""}"><header>${avatar(p.by)}<div><b>${esc(p.by)}</b><div class="faint tiny">${esc(p.role || "")} · ${fmtDT(p.ts)}${p.pinned ? " · 📌 Pinned" : ""}</div></div>${p.pri === "urgent" ? sevChip(2, "Urgent") : ""}</header><h3>${esc(p.title)}</h3><div class="small">${md(p.body)}</div><footer>${p.ack ? (acked ? `<span class="chip ok">✓ You acknowledged ${fmtT(acked)}</span>` : `<button class="btn sm pri" data-act="postack" data-id="${p.id}">I've read and understood</button>`) : ""}${p.ack && isLeader() ? `<span class="faint tiny">${n} of ${total} staff acknowledged</span>` : ""}${isLeader() ? `<button class="btn sm" data-act="postpin" data-id="${p.id}">${p.pinned ? "Unpin" : "Pin"}</button>` : ""}</footer></article>`; }).join("") || `<div class="empty">No announcements yet.</div>`}</div>`;
   } else {
-    const info = chans.find(c => c[0] === ch) || [ch, ch, ""]; const ms = chMsgs(ch);
-    main = `<div class="ch-head"><div><h2># ${esc(info[1])}</h2><div class="faint small">${esc(info[2])}</div></div></div>
-      <div class="thread" id="thread">${ms.map(m => `<div class="tmsg ${m.sid === S.session.sid ? "me" : ""} ${m.urgent ? "urgent" : ""}">${avatar(m.by, 30)}<div class="bub"><div class="tiny"><b>${esc(m.by)}</b> <span class="faint">${fmtDT(m.ts)}</span>${m.urgent ? " " + sevChip(2, "Urgent") : ""}</div><div>${esc(m.text)}${m.task ? ` <a class="tag info" href="#tasks">Open tasks</a>` : m.esc ? ` <a class="tag warn" href="#desk">Open the Desk</a>` : ""}</div></div></div>`).join("") || `<div class="empty">No messages yet. Say hello.</div>`}</div>
+    const info = isDm(ch) ? [ch, staffName(dmOther(ch)), "Direct message. Only the two of you see this conversation."] : chans.find(c => c[0] === ch) || [ch, ch, ""]; const ms = chMsgs(ch);
+    main = `<div class="ch-head"><div><h2>${isDm(ch) ? "" : "# "}${esc(info[1])}</h2><div class="faint small">${esc(info[2])}</div></div></div>
+      ${chSide(ch)}<div class="thread" id="thread">${ms.map(m => `<div class="tmsg ${m.sid === S.session.sid ? "me" : ""} ${m.urgent ? "urgent" : ""}">${avatar(m.by, 30)}<div class="bub"><div class="tiny"><b>${esc(m.by)}</b> <span class="faint">${fmtDT(m.ts)}</span>${m.urgent ? " " + sevChip(2, "Urgent") : ""}</div><div>${esc(m.text)}${m.task ? ` <a class="tag info" href="#tasks">Open tasks</a>` : m.esc ? ` <a class="tag warn" href="#desk">Open the Desk</a>` : ""}${m.pinned ? ` <span class="tag">Pinned</span>` : ""}</div>${msgActions(m, ch)}</div></div>`).join("") || `<div class="empty">No messages yet. Say hello.</div>`}</div>
       <form class="composer" data-form="msgsend"><input id="msg-text" placeholder="Message # ${esc(info[1])}" autocomplete="off" maxlength="800">${isLeader() || ["RN", "LPN"].includes(S.session.role) ? `<label class="tiny urgent-t"><input type="checkbox" id="msg-urgent"> Urgent</label>` : ""}<button class="btn pri" type="submit">Send</button></form>
       <div class="faint tiny">Don't post resident names or health details in group channels. Use the chart for clinical information.</div>
-      <div class="faint tiny slash-hint">Shortcuts: ${can("tasks") ? `<code>/task @name what to do by 14:00</code> creates a real task on the task list · ` : ""}<code>/escalate what is wrong</code> sends it to the DON &amp; ADON Desk as high priority.</div>`;
+      <div class="slash-chips">${can("tasks") ? `<button type="button" class="chip" data-act="slashfill" data-t="/task @">/task <span class="faint">turn it into a task with an owner</span></button>` : ""}${isDm(ch) ? "" : `<button type="button" class="chip" data-act="slashfill" data-t="/escalate ">/escalate <span class="faint">send it to the DON &amp; ADON Desk</span></button>`}<span class="faint tiny">Example: /task @Grace check the supply cart by 14:00</span></div>`;
   }
   return `<div class="page"><div class="page-head"><div><h1>Messages</h1><div class="sub">Facility communication in one place</div></div></div><div class="msgs">${side}<section class="panel ch-main">${main}</section></div></div>`;
 }
@@ -1186,6 +1187,7 @@ function performanceView() {
       ${panel("Organization score by shift", `<div class="panel-b">${spark}<div class="faint tiny">Includes credit for urgent resident care. Today so far: ${cur.score}.</div></div>`)}
       ${panel("Your working style", `<ul class="list">${ins.map((t, i) => `<li><span class="sevdot t0"></span><div class="grow small">${esc(t)}</div><button class="btn sm" data-act="stylefix" data-i="${i}">Not right?</button></li>`).join("")}${notes.map(n => `<li><span class="sevdot"></span><div class="grow small"><b>Your correction:</b> ${esc(n)}</div></li>`).join("")}</ul><div class="panel-b faint tiny">Based only on shifts you saved. Tell me when something's wrong and I'll take it into account.</div>`)}
     </div>
+    ${growthPanels()}
     ${panel("Today by area", shiftDimBars(cur.dims), `<span class="faint tiny">${esc(shiftNow().name)} shift so far · ${esc(hallName(myHall()))}</span>`)}
     ${panel("Saved shift reviews", `<ul class="list">${rv.map(r => `<li><div class="ring" style="--p:${r.score};width:46px;height:46px"><span style="width:34px;height:34px;font-size:.75rem">${r.score}</span></div><div class="grow small"><b>${new Date(r.ts).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })} · ${esc(r.shift)} shift · ${esc(hallName(r.hall))}</b><div class="faint">${(r.dims || []).map(d => `${d[0]} ${d[1]}%`).join(" · ")}</div>${r.tip ? `<div class="muted">Next-shift tip: ${esc(r.tip)}</div>` : ""}</div></li>`).join("") || `<li class="muted small">No saved reviews yet. Save one from the Command Center at the end of your shift.</li>`}</ul>`)}
   </div>`;
@@ -1223,7 +1225,7 @@ function nosPulse(m) {
 // ---------- demo data for the facility modules ----------
 function nosDemoDocs(SM = S.staff) {
   const now = Date.now(), D = DAY, st = Object.entries(SM).map(([id, s]) => ({ id, ...s })), nm = id => (SM[id] || {}).name || id;
-  const out = { posts: {}, msgs: {}, desk: {}, shifts: {}, kudos: {}, training: {}, qapi: {}, shiftreviews: {}, timeoff: {} };
+  const out = { posts: {}, msgs: {}, desk: {}, shifts: {}, kudos: {}, training: {}, qapi: {}, shiftreviews: {}, timeoff: {}, calendar: {} };
   const P = (id, t, b, by, role, ago, o = {}) => out.posts[id] = { title: t, body: b, by: nm(by), role, ts: now - ago, acks: {}, ...o };
   P("p1", "New hypoglycemia protocol starts Monday", "The updated low blood sugar protocol is in the Knowledge Hub under **Rule of 15**.\n- Recheck BG 15 minutes after treatment, every time\n- Notify the provider for any BG under 54\n- Document the recheck in the same note", "don", "Director of Nursing", 2 * H, { ack: true, pinned: true, pri: "urgent" });
   P("p2", "State survey window is open", "We're in our annual survey window. Keep the Survey Ready page green:\n- Sign every note before you leave\n- Care plans updated within 7 days of any change\n- Med pass on time and observed", "admin", "Administrator", 26 * H, { ack: true });
@@ -1266,6 +1268,11 @@ function nosDemoDocs(SM = S.staff) {
   [[1, 74, "8–10 a.m."], [2, 79, "8–10 a.m."], [4, 83, "8–10 a.m."], [5, 81, "12–2 p.m."], [7, 88, "8–10 a.m."]].forEach(([n, sc, busy]) => { out.shiftreviews[`rn_${todayKey(now - n * D)}_Day`] = { sid: "rn", ts: now - n * D, hall: "100", shift: "Day", score: sc, busiest: busy, dims: [["Medications documented", Math.min(100, sc + 12)], ["Given within the window", sc + 4], ["Tasks and treatments", sc - 2], ["Assessments", sc - 18], ["Check-off", Math.min(100, sc + 10)], ["Handoff", 100]].map(([k, v]) => [k, Math.max(0, Math.min(100, v)), ""]), tip: sc < 80 ? "Open the Assessments card in your first 30 minutes." : "Keep checking the Command Center after each pass." }; });
   const TO = (id, sid, a, b, kind, shift, status, o = {}) => { if (SM[sid]) out.timeoff[id] = { sid, by: nm(sid), role: SM[sid].role, hall: SM[sid].hall || null, from: todayKey(now + a * D), to: todayKey(now + b * D), kind, shift, note: "", status, ts: now - D, ...o }; };
   TO("to1", "cna", 3, 4, "Paid time off", "Day", "Requested"); TO("to2", "lpn", 6, 6, "Training or class", "Day", "Requested", { note: "Wound care class" }); TO("to3", "medtech", 1, 2, "Paid time off", "Evening", "Approved", { decidedBy: nm("adon"), decidedAt: now - 6 * H });
+  const ws = weekStart(0), cd = n => todayKey(ws + n * D); let ci = 0;
+  const CE = (sid, n, a, b, kind, title, o = {}) => { if (SM[sid]) out.calendar["c" + (++ci)] = { sid, by: nm(sid), date: cd(n), start: a, end: b, kind, title, ts: now, ...o }; };
+  [0, 1, 2, 3, 4].forEach(n => CE("don", n, "07:00", "07:30", "huddle", "Morning huddle", { with: ["adon"], where: "Nurses' station" }));
+  CE("don", 0, "10:00", "11:00", "meet", "Falls review", { with: ["adon"] }); CE("don", 1, "14:00", "16:00", "focus", "Care plan audits"); CE("don", 2, "09:00", "10:30", "floor", "Rounds on two halls"); CE("don", 3, "12:30", "14:00", "meet", "QAPI committee", { with: ["adon", "admin"] });
+  CE("adon", 1, "09:00", "11:00", "floor", "Wound rounds"); CE("adon", 2, "10:00", "12:00", "focus", "Schedule build"); CE("admin", 0, "09:00", "10:00", "meet", "Census and referrals"); CE("admin", 2, "14:00", "15:00", "floor", "Fire-safety walk"); CE("admin", 4, "10:00", "11:30", "ext", "Board meeting");
   return out;
 }
 async function nosSeed(force, SM) {
@@ -1303,7 +1310,7 @@ const ROLE_INFO = {
 };
 // Menu each role sees (route ids). Leaders and RNs see everything their permissions allow.
 const ROLE_NAV = {
-  admin: ["dashboard", "floorplan", "brief", "availability", "standup", "messages", "desk", "shifts", "kudos", "quality", "survey", "analytics", "training", "hub", "processes", "orientation", "admin", "myshift"],
+  admin: ["dashboard", "floorplan", "brief", "availability", "calendar", "standup", "messages", "desk", "shifts", "kudos", "quality", "survey", "analytics", "training", "hub", "processes", "orientation", "admin", "myshift"],
   lpn: null,
   medtech: ["myshift", "myday", "floorplan", "availability", "planner", "medpass", "checkoff", "tasks", "monitor", "docs", "templates", "ask", "messages", "desk", "shifts", "kudos", "training", "performance", "hub", "processes", "duties-nurse", "orientation"],
   stna: ["myshift", "myday", "floorplan", "availability", "checkoff", "tasks", "monitor", "ask", "messages", "desk", "shifts", "kudos", "training", "performance", "hub", "processes", "duties-stna", "orientation"],
@@ -1351,6 +1358,7 @@ function leaderBriefing(L) {
   return `${greetWord()}, ${firstName()}. Across ${halls().length} halls you have ${L.hs.reduce((s, h) => s + h.census, 0)} residents. ${crit ? `${crit} resident${crit > 1 ? "s are" : " is"} in an emergency range and ${L.alerts.length - crit > 0 ? (new Set(L.alerts.map(a => a.rid)).size - crit) + " more need urgent review" : "no others need urgent review"}.` : "No emergency-range alerts right now."} ${late ? `${late} doses are past their window facility-wide.` : "Med passes are on time."} ${L.unfilled.length ? `${L.unfilled.length} shift${L.unfilled.length > 1 ? "s" : ""} in the next 48 hours still need coverage` : "Staffing is covered for the next 48 hours"}${L.toApprove.length ? `, and ${L.toApprove.length} pickup request${L.toApprove.length > 1 ? "s are" : " is"} waiting for your approval` : ""}. ${L.deskHigh.length ? `${L.deskHigh.length} high-priority desk request${L.deskHigh.length > 1 ? "s" : ""} need you.` : ""}`;
 }
 function leaderView() {
+  queueSnapshot();
   const L = leaderModel(), now = Date.now(), since = now - DAY, today = todayKey();
   const crit = L.hs.reduce((s, h) => s + h.crit, 0), census = L.hs.reduce((s, h) => s + h.census, 0), cap = halls().reduce((s, h) => s + (h.capacity || 0), 0);
   const all = residents();
@@ -1392,7 +1400,10 @@ function leaderView() {
 
   return `<div class="page myshift leader">${roleHero(S.session.role === "DON" ? "Director of Nursing" : "Assistant Director of Nursing", "facility view", `<div class="ms-status s-${status}"><div><div class="ms-pill">${crit ? `${crit} resident${crit > 1 ? "s" : ""} in an emergency range` : status === "slight" ? "Items need a leadership decision" : "Building is steady"}</div><div class="small faint" style="margin-top:6px">${census} residents · ${halls().length} halls · ${esc(shiftNow().name)} shift</div></div></div>`)}
     ${demoBanner()}
+    ${arrivalStrip()}
     <nav class="lead-gos" aria-label="Leadership shortcuts">${go("#standup", I.list, "Morning Meeting", "", "")}${goBtn(I.check, "Nurse review", sum("review"), "warn")}${go("#incidents", I.alert, "Incidents", L.inc24.length, "warn")}${go("#shifts", I.grid, "Staffing", L.unfilled.length, "warn")}${go("#survey", I.clip, "Survey Ready", highRisk.length, "bad")}</nav>
+
+    ${decisionsPanel()}
 
     <section class="panel"><div class="panel-h"><h2>1 · Facility at a glance</h2><div class="r faint tiny">Today, ${new Date().toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}</div></div>
       <div class="panel-b"><div class="stats">${kpi("Census", census, cap ? `of ${cap} beds · ${cap - census} open` : "", 0, "#dashboard")}${kpi("Admissions today", admitsToday.length, `${admits7.length} in the last 7 days`, 0, "#admit")}${kpi("Planned discharges", dcPlanned.length, "next 14 days, from therapy targets", 0, "#insights")}${kpi("Back from hospital", returns.length, "last 72 hours", returns.length ? 1 : 0, returns[0] ? "#r-" + returns[0].id : "")}${kpi("Open shifts today", shiftsToday.length, `${callOffs.length} call-off${callOffs.length === 1 ? "" : "s"} · ${L.unfilled.length} open in 48 h`, shiftsToday.length ? 2 : L.unfilled.length ? 1 : 0, "#shifts")}${kpi("Pickup requests", L.toApprove.length, "waiting for approval", L.toApprove.length ? 1 : 0, "#shifts")}</div>
@@ -1400,6 +1411,8 @@ function leaderView() {
       ${returns.length || dcPlanned.length ? `<div class="small muted" style="margin-top:10px">${returns.length ? `<b>Back from hospital:</b> ${returns.map(r => `<a href="#r-${r.id}">${esc(rname(r))}</a> (${esc(r.hospital.reason)})`).join(", ")}. ` : ""}${dcPlanned.length ? `<b>Next planned discharges:</b> ${dcPlanned.slice(0, 4).map(r => `<a href="#r-${r.id}">${esc(rname(r))}</a> ${esc(r.therapy.target.slice(5))}`).join(", ")}${dcPlanned.length > 4 ? ` +${dcPlanned.length - 4} more` : ""}.` : ""}</div>` : ""}</div></section>
 
     ${liveWorkload(ft)}
+
+    ${floorFeed()}
 
     <section class="panel"><div class="panel-h"><h2>2 · Clinical exceptions</h2><div class="r faint tiny">Last 24 hours and live alerts</div></div>
       <ul class="list lead-list">
@@ -1965,11 +1978,11 @@ function mydayView() {
 function briefData() {
   const L = leaderModel(), D = standupData(), sum = k => L.hs.reduce((s, h) => s + h[k], 0);
   const ex = [];
-  D.coc.filter(x => x.r && x.a).forEach(x => ex.push({ sev: x.a.tier, kind: "Change in condition", text: `${rname(x.r)} (${hallName(x.r.hall)} ${rloc(x.r)}): ${x.a.label} — ${x.a.detail}`, href: "#r-" + x.r.id }));
-  D.inc.forEach(e => { const r = S.res[e.rid]; ex.push({ sev: e.data.severity === "emergency" ? 3 : e.data.severity === "urgent" ? 2 : 1, kind: e.data.kind || "Incident", text: `${r ? rname(r) + " (" + hallName(r.hall) + "): " : ""}${e.data.title} · outcome: ${e.data.outcome || "pending"}`, href: "#incidents" }); });
-  D.inf.clusters.forEach(c => ex.push({ sev: 2, kind: "Possible infection cluster", text: `${c.n} residents, ${String(c.site).toLowerCase()}, ${hallName(c.hall)}`, href: "#insights" }));
-  D.wounds.forEach(w => ex.push({ sev: 1, kind: "Worsening wound", text: `${rname(w.r)}: ${w.site} +${w.chg}%`, href: "#wounds" }));
-  ex.sort((a, b) => b.sev - a.sev);
+  D.coc.filter(x => x.r && x.a).forEach(x => ex.push({ rid: x.r.id, hall: x.r.hall, sev: x.a.tier, kind: "Change in condition", text: `${rname(x.r)} (${hallName(x.r.hall)} ${rloc(x.r)}): ${x.a.label} — ${x.a.detail}`, href: "#r-" + x.r.id }));
+  D.inc.forEach(e => { const r = S.res[e.rid]; ex.push({ rid: r ? r.id : null, hall: r ? r.hall : null, sev: e.data.severity === "emergency" ? 3 : e.data.severity === "urgent" ? 2 : 1, kind: e.data.kind || "Incident", text: `${r ? rname(r) + " (" + hallName(r.hall) + "): " : ""}${e.data.title} · outcome: ${e.data.outcome || "pending"}`, href: "#incidents" }); });
+  D.inf.clusters.forEach(c => ex.push({ hall: c.hall, sev: 2, kind: "Possible infection cluster", text: `${c.n} residents, ${String(c.site).toLowerCase()}, ${hallName(c.hall)}`, href: "#insights" }));
+  D.wounds.forEach(w => ex.push({ rid: w.r.id, hall: w.r.hall, sev: 1, kind: "Worsening wound", text: `${rname(w.r)}: ${w.site} +${w.chg}%`, href: "#wounds" }));
+  ex.sort((a, b) => b.sev - a.sev); ex.forEach(e => { e.key = briefKey(e); e.owner = briefOwner(e.key); });
   const review = tasksList().filter(taskNeedsReview).length; let highRisk = 0; try { highRisk = L.findings.filter(f => f.sev === 3).length; } catch {}
   const nums = { census: sum("census"), crit: sum("crit"), urgent: sum("urg"), late: sum("late"), over: sum("tasksOver"), review, incidents: D.inc.length, refused: D.refused.length, admits: D.admits.length, orders: D.newOrders.length, openShifts: D.shifts.length, approve: L.toApprove.length, desk: L.deskHigh.length, highRisk };
   return { L, D, ex, nums };
@@ -1990,16 +2003,17 @@ function briefView() {
   const B = briefData(), n = B.nums, nurse = roleKind() === "leader";
   const num = (l, v, sub, tone, href) => `<a class="stat ${v && tone ? "s" + tone : ""}" href="${href}"><span class="label">${l}</span><span class="v">${v}</span>${sub ? `<span class="faint tiny">${sub}</span>` : ""}</a>`;
   return `<div class="page brief"><div class="page-head"><div><h1>Morning Brief</h1><div class="sub">${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })} · built ${fmtT(Date.now())} from the live chart · exceptions first</div></div><div class="actions"><button class="btn" data-act="briefcopy">Copy as text</button><button class="btn" data-act="briefprint">Print</button>${nurse ? `<button class="btn pri" data-act="briefshare">Share the counts with staff</button>` : ""}</div></div>
-    <section class="panel brief-lead"><div class="panel-b"><p>${esc(leaderBriefing(B.L))}</p></div></section>
+    <section class="panel brief-lead"><div class="panel-b"><p>${esc(leaderBriefing(B.L))}</p>${(() => { const ev = evFor(S.session.sid, todayKey()); return ev.length ? `<div class="brief-day"><span class="label">Your day</span>${ev.map(e => `<a class="chip" href="#calendar"><b class="mono">${esc(e.start)}</b> ${esc(e.title)}</a>`).join("")}</div>` : ""; })()}</div></section>
     <div class="stats">${num("In an emergency range", n.crit, `${n.urgent} more need urgent review`, 3, "#monitor")}${num("Doses past the window", n.late, "facility-wide, today", 2, "#dashboard")}${num("Tasks overdue", n.over, `${n.review} waiting for nurse review`, 1, "#tasks")}${num("Incidents, 24 h", n.incidents, `${n.refused} doses refused or held`, 1, "#incidents")}${num("Open shifts today", n.openShifts, `${n.approve} pickup requests to approve`, 2, "#shifts")}${num("Survey high-risk items", n.highRisk, "open now", 3, "#survey")}</div>
     <div class="grid g2" style="align-items:start">
-      ${panel("Exceptions first", listOr(B.ex.slice(0, 10).map(e => `<li class="stripe s${e.sev}"><div class="grow"><div><span class="tag ${e.sev >= 2 ? "bad" : "warn"}">${esc(e.kind)}</span></div><div class="small">${esc(e.text)}</div></div><a class="btn sm" href="${e.href}">Open</a></li>`), "No exceptions right now. The building is steady."), B.ex.length > 10 ? `<a class="btn sm ghost" href="#standup">${B.ex.length - 10} more in the Morning Meeting</a>` : "")}
+      ${panel("Exceptions first", listOr(B.ex.slice(0, 10).map(e => `<li class="stripe s${e.sev}"><div class="grow"><div><span class="tag ${e.sev >= 2 ? "bad" : "warn"}">${esc(e.kind)}</span></div><div class="small">${esc(e.text)}</div>${e.owner ? `<div class="faint tiny">Owned by ${esc(e.owner.assignee || e.owner.createdBy || "")}${taskDoneRec(e.owner) ? " · done" : " · follow-up task open"}</div>` : ""}</div>${!e.owner && can("tasks") ? `<button class="btn sm pri" data-act="briefown" data-k="${esc(e.key)}">Own it</button>` : ""}<a class="btn sm" href="${e.href}">Open</a></li>`), "No exceptions right now. The building is steady."), B.ex.length > 10 ? `<a class="btn sm ghost" href="#standup">${B.ex.length - 10} more in the Morning Meeting</a>` : "")}
       ${panel("By hall", `<div style="overflow-x:auto"><table class="tbl lead-tbl" style="min-width:0"><thead><tr><th>Hall</th><th>Census</th><th>Emergency</th><th>Urgent</th><th>Late doses</th><th>Overdue tasks</th></tr></thead><tbody>${B.L.hs.map(x => `<tr><td>${gemDot(x.h)}<a href="#hall-${x.h.id}"><b>${esc(x.h.name)}</b></a><div class="faint tiny">${esc(x.nurse.join(", ") || "No nurse assigned")}</div></td><td>${x.census}</td><td class="${x.crit ? "t-emerg" : "faint"}">${x.crit}</td><td class="${x.urg ? "t-urg" : "faint"}">${x.urg}</td><td class="${x.late ? "t-urg" : "faint"}">${x.late}</td><td class="${x.tasksOver ? "t-urg" : "faint"}">${x.tasksOver}</td></tr>`).join("")}</tbody></table></div>`, `<a class="btn sm ghost" href="#floorplan">Floor plan</a>`)}
     </div>
     <div class="grid g2" style="align-items:start">
       ${panel("Staffing and people", `<ul class="list">${[[n.openShifts, "open shifts today", "#shifts"], [n.approve, "shift pickup requests to approve", "#shifts"], [timeoffPending().length, "time-off requests to decide", "#availability"], [n.desk, "high-priority staff concerns on the Desk", "#desk"]].map(([v, l, h]) => `<li><span class="lead-n ${v ? "warn" : "zero"}">${v}</span><div class="grow small">${l}</div><a class="btn sm" href="${h}">Open</a></li>`).join("")}</ul>`)}
       ${panel("Before the meeting", `<ul class="list">${[[n.admits, "admissions in the last 72 hours", "#standup"], [n.orders, "new orders waiting to be verified", "#standup"], [n.refused, "doses refused or held in 24 hours", "#standup"], [n.highRisk, "high-risk survey items", "#survey"]].map(([v, l, h]) => `<li><span class="lead-n ${v ? "warn" : "zero"}">${v}</span><div class="grow small">${l}</div><a class="btn sm" href="${h}">Open</a></li>`).join("")}</ul>`, `<a class="btn sm pri" href="#standup">Open the Morning Meeting</a>`)}
     </div>
+    ${panel("Handled in the last 24 hours", listOr(briefHandled().map(h => `<li><span class="md-tick" style="background:var(--accent);border-color:var(--accent);color:var(--accent-ink)">✓</span><div class="grow small"><b>${esc(h.t)}</b><div class="faint tiny">${esc(h.s)}</div></div><span class="faint tiny mono">${fmtT(h.ts)}</span></li>`), "Nothing was closed out in the last 24 hours."))}
     <div class="faint tiny">Delivery by e-mail or text message is not connected in this demonstration. Copy or print the brief, or share the counts (no resident names) as an announcement. Fictional demonstration data.</div></div>`;
 }
 function briefPrintHtml() { const B = briefData(); return `<!doctype html><meta charset="utf-8"><title>Morning brief ${todayKey()}</title><style>body{font:14px/1.55 Arial,sans-serif;max-width:780px;margin:24px auto;padding:0 16px;color:#172b49;white-space:pre-wrap}</style>${esc(briefText(B, true))}`; }
@@ -2089,7 +2103,7 @@ async function slashCommand(t, ch) {
   if (!rest) { toast(SLASH_HELP, true); return false; }
   if (!due) due = hhmm(Math.min(Date.now() + 2 * H, slotTs("23:59")));
   const id = uid("k"), title = rest.slice(0, 160);
-  const ok = await write(async db => { await db.doc("tasks/" + id).set({ id, title, type: "Documentation", due, priority: "Routine", assignee: assignee || S.session.name, hall, recurring: false, date: todayKey(), done: {}, createdBy: by(), createdAt: Date.now(), from: "message" }); await post(`Task created${assignee ? " for " + assignee.replace(/,.*/, "") : ""}: ${title} · due ${fmtT(slotTs(due))}`, { task: id }); }, "Task created");
+  const ok = await write(async db => { await db.doc("tasks/" + id).set({ id, title, type: "Documentation", due, priority: "Routine", assignee: assignee || S.session.name, hall, recurring: false, date: todayKey(), done: {}, createdBy: by(), createdAt: Date.now(), from: "message", ch }); await post(`Task created${assignee ? " for " + assignee.replace(/,.*/, "") : ""}: ${title} · due ${fmtT(slotTs(due))}`, { task: id }); }, "Task created");
   if (ok) audit("Created task from a message", hall ? hallName(hall) : "Facility", title); return ok;
 }
 
@@ -2116,6 +2130,198 @@ function shiftDimBars(dims) {
   return `<div class="panel-b pf-dims">${(dims || []).map(([l, v]) => `<div class="pf-dim"><span class="small">${esc(l)}</span><span class="pf-bar"><i style="width:${Math.max(0, Math.min(100, v))}%" class="${v < 70 ? "bad" : v < 90 ? "warn" : ""}"></i></span><b class="mono">${Math.round(v)}%</b></div>`).join("") || `<div class="muted small">Nothing has come due yet this shift.</div>`}</div>`;
 }
 
+// ======================================================================
+// Leadership ideas, batch 1: decisions, live floor feed, brief ownership, mock tracer, message actions, direct messages.
+// ======================================================================
+
+// ---------- decisions only you can make (leadership page) ----------
+function leaderDecisions() {
+  const out = [], short = n => String(n || "").replace(/,.*/, "");
+  for (const s of shiftsAll().filter(s => s.status !== "Filled")) for (const sid of Object.keys(s.requests || {}))
+    out.push({ tone: 2, t: `Approve ${short(staffName(sid))} for the ${String(s.shift).toLowerCase()} shift on ${fmtD(s.date)}`, s: `${s.role} · ${hallName(s.hall)}${s.bonus ? " · " + s.bonus : ""}`, btn: `<button class="btn sm pri" data-act="shapprove" data-id="${esc(s.id)}" data-sid="${esc(sid)}">Approve</button><a class="btn sm" href="#shifts">Open</a>` });
+  for (const x of timeoffPending())
+    out.push({ tone: 1, t: `Time off for ${short(x.by)}: ${fmtD(x.from)}${x.to !== x.from ? " to " + fmtD(x.to) : ""}`, s: `${x.kind} · ${x.shift || "Day"} shift · ${x.role || ""}`, btn: `<button class="btn sm pri" data-act="toapprove" data-id="${esc(x.id)}" data-cover="1">Approve and post cover</button><button class="btn sm" data-act="todecline" data-id="${esc(x.id)}">Decline</button>` });
+  if (canReviewTasks()) for (const t of tasksList().filter(taskNeedsReview).slice(0, 3))
+    out.push({ tone: 2, t: `Review: ${t.title}`, s: `${rname(S.res[t.rid])} · ${taskStatus(t)}`, btn: `<button class="btn sm pri" data-act="taskreview" data-id="${esc(t.id)}">Review</button>` });
+  if (can("orders")) for (const { r, o } of residents().flatMap(r => (r.orders || []).filter(o => !o.verified).map(o => ({ r, o }))).slice(0, 3))
+    out.push({ tone: 1, t: `Verify order for ${rname(r)}`, s: String(o.text || "").slice(0, 110), btn: `<button class="btn sm pri" data-act="verify" data-rid="${esc(r.id)}" data-id="${esc(o.id)}">Verify</button><a class="btn sm" href="#r-${esc(r.id)}">Chart</a>` });
+  for (const d of deskItems().filter(d => d.status === "Open" && d.pri === "High").slice(0, 2))
+    out.push({ tone: 2, t: `Answer: ${String(d.text || "").slice(0, 80)}`, s: `${d.cat} · from ${d.anon ? "a staff member" : short(d.by)} · high priority`, btn: `<a class="btn sm pri" href="#desk">Reply</a>` });
+  return out;
+}
+function decisionsPanel() {
+  const D = leaderDecisions();
+  return `<section class="panel decisions"><div class="panel-h"><h2>Decisions only you can make</h2><div class="r"><span class="tag ${D.length ? "warn" : "info"}">${D.length} open</span></div></div>
+    ${D.length ? `<ol class="dec-list">${D.slice(0, 8).map((d, i) => `<li><span class="dec-n t${d.tone}">${i + 1}</span><div class="grow"><b>${esc(d.t)}</b><div class="small muted">${esc(d.s)}</div></div><div class="dec-a">${d.btn}</div></li>`).join("")}</ol>${D.length > 8 ? `<div class="panel-b faint small">${D.length - 8} more are in the sections below.</div>` : ""}` : `<div class="empty">Nothing is waiting on your decision right now.</div>`}
+    <div class="panel-b faint tiny" style="padding-top:0">Built from shift requests, time off, tasks awaiting review, unverified orders and the Desk. Each decision is saved under your name in the audit trail.</div></section>`;
+}
+function floorFeed() {
+  const a = (S.audit || []).filter(x => x.action && Date.now() - x.ts < DAY && !/^(Signed (in|out)|Order sync|Refreshed demo|Loaded demo|Switched)/i.test(x.action)).slice(0, 8);
+  return `<section class="panel floor-feed"><div class="panel-h"><h2>On the floor now</h2><div class="r"><span class="tag info">Live · last 24 hours</span></div></div>${listOr(a.map(x => `<li><div class="grow small"><b>${esc(x.action)}</b>${x.target ? " · " + esc(x.target) : ""}<div class="faint tiny">${esc(x.by || "")}${x.detail ? " · " + esc(String(x.detail).slice(0, 90)) : ""}</div></div><span class="faint tiny mono">${fmtT(x.ts)}</span></li>`), "Nothing has been charted in the last 24 hours.")}<div class="panel-b faint tiny" style="padding-top:0">Read from the audit trail as staff chart. <a href="#admin">Full audit trail</a></div></section>`;
+}
+
+// ---------- morning brief: own an exception, and what was handled ----------
+const briefKey = e => "b" + todayKey() + "-" + hashN(e.kind + "|" + e.text);
+const briefOwner = k => Object.values(S.tasks).find(t => t.brief === k && !t.cancelled);
+function briefHandled() {
+  const since = Date.now() - DAY, out = [];
+  S.events.filter(e => e.type === "incident" && e.ts > since && e.data && e.data.outcome && e.data.outcome !== "Pending").forEach(e => out.push({ ts: e.ts, t: `${e.data.kind}: ${rname(S.res[e.rid])}`, s: `Outcome recorded: ${e.data.outcome}` }));
+  S.events.filter(e => e.type === "notify" && e.ts > since && e.data && e.data.response).forEach(e => out.push({ ts: e.ts, t: `Provider or family answered: ${rname(S.res[e.rid])}`, s: String(e.data.response).slice(0, 120) }));
+  Object.values(S.tasks).forEach(t => { const d = taskDoneRec(t); if (d && d.review && (d.review.ts || 0) > since) out.push({ ts: d.review.ts, t: `Reviewed: ${t.title}`, s: `${rname(S.res[t.rid])} · by ${d.review.by || "a nurse"}` }); });
+  return out.sort((a, b) => b.ts - a.ts).slice(0, 6);
+}
+
+// ---------- mock tracer (Survey Ready) ----------
+const tracerTag = e => (e.data || {}).kind === "Fall" ? "F689 · Accidents and supervision" : "F684 · Quality of care";
+function tracerBody() {
+  const inc = S.events.filter(e => e.type === "incident" && Date.now() - e.ts < 30 * DAY && S.res[e.rid]).sort((a, b) => b.ts - a.ts);
+  const row = e => { const st = incidentSteps(e), dn = st.filter(s => s.done).length, pct = Math.round(dn / st.length * 100);
+    return `<li><div class="grow"><div><span class="tag warn">${esc(e.data.kind)}</span> <b>${esc(rname(S.res[e.rid]))}</b> <span class="faint mono small">${esc(rloc(S.res[e.rid]))}</span></div><div class="faint tiny">${fmtDT(e.ts)} · ${esc(tracerTag(e))}</div><div class="tr-bar"><span class="pf-bar"><i style="width:${pct}%" class="${pct < 60 ? "bad" : pct < 100 ? "warn" : ""}"></i></span><span class="small mono">${dn} of ${st.length}</span> <span class="faint tiny">evidence steps found</span></div></div><button class="btn sm pri" data-act="tracer" data-id="${esc(e.id)}">Run tracer</button></li>`; };
+  return `${panel("Walk the surveyor's path before they do", listOr(inc.map(row), "No incidents in the last 30 days to trace."), `<span class="faint small">${inc.length} incident${inc.length === 1 ? "" : "s"}, last 30 days</span>`)}
+    <div class="hint">A tracer follows one resident's incident through the record: the report, the notifications, the note, the care plan and the follow-up. It shows whether the record holds each piece of evidence. It is a readiness aid, not a compliance determination.</div>`;
+}
+function tracerModal(e) {
+  const r = S.res[e.rid], st = incidentSteps(e), gaps = st.filter(s => !s.done);
+  const fix = s => s.done ? "" : s.k === "careplan" && noteKindsAllowed().length ? `<button class="btn sm" data-act="careplan" data-rid="${esc(e.rid)}" data-reason="${esc("After " + String(e.data.kind || "incident").toLowerCase())}">Update care plan</button>` : s.k === "note" ? `<a class="btn sm" href="#r-${esc(e.rid)}">Open chart</a>` : `<button class="btn sm" data-act="incidentview" data-id="${esc(e.id)}">Open incident</button>`;
+  openModal(`Mock tracer: ${e.data.kind} · ${rname(r)}`, `<div class="small muted">${esc(tracerTag(e))} · incident on ${fmtDT(e.ts)} · reported by ${esc(e.by)}</div>
+    <ul class="tr-steps">${st.map(s => `<li class="${s.done ? "ok" : "gap"}"><span class="tr-st">${s.done ? "✓" : "!"}</span><div class="grow"><div>${esc(s.label)}</div><div class="faint tiny">${s.done ? "Found in the record" + (s.detail ? " · " + esc(s.detail) : "") : s.queued ? "Not in the record yet · a follow-up task exists" : "No evidence in the record"}</div></div>${fix(s)}</li>`).join("")}</ul>
+    <div class="tipbox small">${gaps.length ? `<b>${gaps.length} gap${gaps.length === 1 ? "" : "s"}</b> a surveyor would ask about. Close each one where the work is charted; the tracer reads the record again when you reopen it.` : "<b>No gaps found.</b> Every evidence step is in the record."}</div>`,
+    `<button class="btn" data-act="close">Close</button>`, true);
+}
+
+// ---------- messages: direct messages, pinned items, tasks from chat ----------
+const dmId = (a, b) => "dm:" + [a, b].sort().join("|");
+const dmOther = ch => String(ch).slice(3).split("|").find(x => x !== S.session.sid) || S.session.sid;
+const isDm = ch => String(ch || "").startsWith("dm:");
+const myDms = () => [...new Set((S.msgs || []).filter(m => isDm(m.ch) && m.ch.slice(3).split("|").includes(S.session.sid)).map(m => m.ch))];
+function dmList(ch) {
+  const open = [...new Set([...myDms(), ...(isDm(ch) ? [ch] : [])])], others = staffList().filter(s => S.staff[S.session.sid] !== s);
+  const sidOf = s => Object.keys(S.staff).find(id => S.staff[id] === s);
+  return `<div class="label ch-grp">Direct messages</div>${open.map(id => `<a href="#messages" data-act="msgch" data-ch="${esc(id)}" ${ch === id ? 'aria-current="page"' : ""}>${avatar(staffName(dmOther(id)), 20)} ${esc(staffName(dmOther(id)).replace(/,.*/, ""))}${unread(id) ? `<span class="ct">${unread(id)}</span>` : ""}</a>`).join("")}
+    <select class="btn sm ch-new" data-act="dmstart" aria-label="Start a direct message"><option value="">New direct message…</option>${others.map(s => `<option value="${esc(sidOf(s))}">${esc(s.name)}</option>`).join("")}</select>`;
+}
+function chSide(ch) {
+  const pins = chMsgs(ch).filter(m => m.pinned), open = Object.values(S.tasks).filter(t => t.from === "message" && t.ch === ch && !t.cancelled && !taskDoneRec(t));
+  if (!pins.length && !open.length) return "";
+  return `<div class="ch-side">${pins.length ? `<div><div class="label">Pinned</div>${pins.map(m => `<div class="small ch-pin"><b>${esc(String(m.by).replace(/,.*/, ""))}:</b> ${esc(String(m.text).slice(0, 140))}</div>`).join("")}</div>` : ""}${open.length ? `<div><div class="label">Open tasks from this chat</div>${open.map(t => `<a class="small ch-pin" href="#tasks">${esc(t.title)} <span class="faint tiny">${esc(String(t.assignee || "").replace(/,.*/, ""))} · due ${fmtT(taskDue(t))}</span></a>`).join("")}</div>` : ""}</div>`;
+}
+function msgActions(m, ch) {
+  if (m.task || m.esc) return "";
+  const pin = isLeader() || ["RN", "LPN"].includes(S.session.role);
+  return `<span class="tmsg-a">${can("tasks") ? `<button class="btn sm ghost" data-act="msgtask" data-id="${esc(m.id)}">Task</button>` : ""}${isDm(ch) ? "" : `<button class="btn sm ghost" data-act="msgesc" data-id="${esc(m.id)}">Escalate</button>`}${pin ? `<button class="btn sm ghost" data-act="msgpin" data-id="${esc(m.id)}">${m.pinned ? "Unpin" : "Pin"}</button>` : ""}</span>`;
+}
+function msgTaskModal(m) {
+  const people = staffList().filter(s => s.role !== "Administrator");
+  openModal("Turn this message into a task", `<form class="form" data-form="msgtask" id="mtf" data-id="${esc(m.id)}"><div class="small muted">From ${esc(m.by)}, ${fmtDT(m.ts)}</div>
+    <label class="field"><span>Task</span><input type="text" id="mt-title" maxlength="160" required value="${esc(String(m.text).slice(0, 160))}"></label>
+    <div class="fgrid"><label class="field"><span>Assign to</span><select id="mt-as">${people.map(s => `<option ${s.name === S.session.name ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label><label class="field"><span>Due today at</span><input type="time" id="mt-due" value="${hhmm(Math.min(Date.now() + 2 * H, slotTs("23:59")))}" required></label></div>
+    <div class="faint tiny">Keep resident names and health details out of group channels. Add them on the task or in the chart.</div></form>`,
+    `<button class="btn" data-act="close">Cancel</button><button class="btn pri" type="submit" form="mtf">Create task</button>`);
+}
+
+// ======================================================================
+// Leadership ideas, batch 2: leadership calendar, trends from saved daily snapshots, personal goals, "before you walk in".
+// ======================================================================
+
+// ---------- leadership calendar ----------
+const CAL_KINDS = { meet: "Meeting", floor: "Floor time", focus: "Focus", huddle: "Huddle", ext: "External" };
+const AV_STATES = [["available", "Available"], ["oncall", "On call"], ["tentative", "Tentative"], ["off", "Unavailable"]];
+const CAL_H0 = 6, CAL_H1 = 20;
+const leaders3 = () => Object.entries(S.staff).filter(([, s]) => s.active && ["DON", "ADON", "Administrator"].includes(s.role)).map(([id, s]) => ({ id, ...s }));
+const hmNum = t => { const [h, m] = String(t || "0:0").split(":").map(Number); return h + (m || 0) / 60; };
+const calEvents = () => Object.entries(S.calendar || {}).map(([id, e]) => ({ id, ...e })).filter(e => !e.cancelled && e.date && e.start && e.end);
+const evFor = (sid, date) => calEvents().filter(e => e.date === date && (e.sid === sid || (e.with || []).includes(sid))).sort((a, b) => a.start.localeCompare(b.start));
+const calBusy = (sid, date, h) => evFor(sid, date).some(e => hmNum(e.start) < h + 1 && hmNum(e.end) > h);
+const slotState = (sid, wk, d, h) => { const s = ((((S.avail || {})[sid + "_" + wk] || {}).slots || {})[d] || {})[h]; return s || (d < 5 && h >= 8 && h < 17 ? "available" : "off"); };
+function calFindTime(wk, days) {
+  const L = leaders3(), out = [], today = todayKey();
+  for (let d = 0; d < 5 && out.length < 3; d++) { if (days[d] < today) continue;
+    for (let h = 9; h <= 15; h++) if (L.every(p => !calBusy(p.id, days[d], h) && slotState(p.id, wk, d, h) !== "off")) { out.push({ d, h, date: days[d] }); break; } }
+  return out;
+}
+function calendarView() {
+  if (!isLeader()) return `<div class="page"><h1>Calendar</h1><p class="muted">The leadership calendar is for the Director of Nursing, the ADON and the Administrator.</p><a class="btn" href="#availability">Open Availability</a></div>`;
+  const me = S.session.sid, off = S.calWeek || 0, start = weekStart(off), wk = todayKey(start), days = Array.from({ length: 7 }, (_, i) => todayKey(start + i * DAY)), today = todayKey();
+  const brush = S.calBrush || "available", overlay = !!S.calOverlay, others = leaders3().filter(p => p.id !== me), sugg = (S.calSugg && S.calSugg.wk === wk ? S.calSugg.list : []);
+  const hh = h => `${pad(h)}:00`;
+  const cell = (d, h) => { const date = days[d], evs = evFor(me, date).filter(e => Math.floor(hmNum(e.start)) === h), sg = sugg.find(x => x.d === d && x.h === h);
+    return `<td class="cal-c av-${slotState(me, wk, d, h)} ${date === today ? "today" : ""}" data-act="calpaint" data-d="${d}" data-h="${h}" title="${esc(AV_STATES.find(a => a[0] === slotState(me, wk, d, h))[1])}">${evs.map(e => `<button class="cal-ev k-${esc(e.kind || "meet")}" data-act="calev" data-id="${esc(e.id)}"><b>${esc(e.title)}</b><small>${esc(e.start)}–${esc(e.end)}</small></button>`).join("")}${sg ? `<button class="cal-sugg" data-act="calbook" data-date="${date}" data-h="${h}">All three free · book</button>` : ""}${overlay ? others.filter(p => calBusy(p.id, date, h)).map(p => `<i class="cal-o" title="${esc(p.role)} busy"><span>${esc(p.role === "Administrator" ? "Adm" : p.role)}</span></i>`).join("") : ""}</td>`; };
+  let meet = 0, avail = 0; for (let d = 0; d < 5; d++) { evFor(me, days[d]).forEach(e => meet += hmNum(e.end) - hmNum(e.start)); for (let h = CAL_H0; h < CAL_H1; h++) if (slotState(me, wk, d, h) === "available") avail++; }
+  const pct = avail ? Math.min(100, Math.round(meet / avail * 100)) : 0, todayEv = evFor(me, today);
+  return `<div class="page calpage"><div class="page-head"><div><h1>Calendar</h1><div class="sub">Your week and when you can be reached. Staff see your availability; the three leaders can find a time that works without a reply-all.</div></div>
+      <div class="actions"><button class="btn" data-act="calweek" data-d="-1" ${off <= 0 ? "disabled" : ""}>Earlier</button><button class="btn" data-act="calweek" data-d="1" ${off >= 5 ? "disabled" : ""}>Later</button><button class="btn ${overlay ? "on" : ""}" data-act="caloverlay">${overlay ? "Hide" : "Overlay"} leadership</button><button class="btn" data-act="calfind">Find time for all ${leaders3().length}</button><button class="btn pri" data-act="calnew">${I.plus} Add event</button></div></div>
+    <div class="cal-wrap"><section class="panel"><div class="panel-h"><h2>Week of ${new Date(start).toLocaleDateString([], { month: "long", day: "numeric" })}</h2><div class="r faint tiny">${AV_STATES.map(([k, l]) => `<span class="cal-key av-${k}"></span>${l}`).join(" · ")}</div></div>
+      <div style="overflow-x:auto"><table class="cal-tbl"><thead><tr><th></th>${days.map((dt, d) => `<th class="${dt === today ? "today" : ""}"><button class="cal-day" data-act="calpaintday" data-d="${d}" title="Paint this whole day with the selected brush">${new Date(dt + "T12:00").toLocaleDateString([], { weekday: "short" })} <b>${new Date(dt + "T12:00").getDate()}</b></button></th>`).join("")}</tr></thead>
+      <tbody>${Array.from({ length: CAL_H1 - CAL_H0 }, (_, i) => CAL_H0 + i).map(h => `<tr><th class="cal-h">${hh(h)}</th>${days.map((_, d) => cell(d, h)).join("")}</tr>`).join("")}</tbody></table></div>
+      <div class="panel-b faint tiny">Select a cell to paint it with the chosen brush, or a day name to paint the whole day. Until you paint a week, Monday to Friday 08:00 to 17:00 is assumed available. Events are entered here by hand; Outlook and Google calendars are not connected in this demonstration.</div></section>
+    <aside class="stack">
+      ${panel("Paint availability", `<div class="panel-b"><div class="cal-brush">${AV_STATES.map(([k, l]) => `<button aria-pressed="${brush === k}" data-act="calbrush" data-k="${k}"><i class="cal-key av-${k}"></i>${l}</button>`).join("")}</div></div>`)}
+      ${panel("This week", `<div class="panel-b"><div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><span class="label">Meetings</span><span class="v">${Math.round(meet * 10) / 10}h</span></div><div class="stat"><span class="label">Available</span><span class="v">${avail}h</span></div></div><div style="margin-top:10px"><span class="pf-bar"><i style="width:${pct}%" class="${pct > 40 ? "warn" : ""}"></i></span></div><div class="faint tiny" style="margin-top:6px">${pct}% of your available weekday time is booked</div></div>`)}
+      ${panel("Today", listOr(todayEv.map(e => `<li><span class="mono small">${esc(e.start)}</span><div class="grow small"><b>${esc(e.title)}</b><div class="faint tiny">${esc(CAL_KINDS[e.kind] || "Meeting")}${e.where ? " · " + esc(e.where) : ""}</div></div></li>`), "Nothing on your calendar today."))}
+    </aside></div></div>`;
+}
+function calEventModal(date, h) {
+  const L = leaders3().filter(p => p.id !== S.session.sid);
+  openModal("Add event", `<form class="form" data-form="calsave" id="cef"><label class="field"><span>Title</span><input type="text" id="ce-title" maxlength="80" required placeholder="e.g. Falls review"></label>
+    <div class="fgrid"><label class="field"><span>Date</span><input type="date" id="ce-date" value="${date || todayKey()}" required></label><label class="field"><span>Starts</span><input type="time" id="ce-start" value="${pad(h || 9)}:00" required></label><label class="field"><span>Ends</span><input type="time" id="ce-end" value="${pad((h || 9) + 1)}:00" required></label></div>
+    <div class="fgrid"><label class="field"><span>Type</span><select id="ce-kind">${Object.entries(CAL_KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label><label class="field"><span>Where (optional)</span><input type="text" id="ce-where" maxlength="60"></label></div>
+    <div class="row-wrap">${L.map(p => `<label class="chk"><input type="checkbox" class="ce-with" value="${esc(p.id)}"> Include ${esc(p.name.replace(/,.*/, ""))} (${esc(p.role)})</label>`).join("")}</div><div class="err" id="ce-err"></div></form>`,
+    `<button class="btn" data-act="close">Cancel</button><button class="btn pri" type="submit" form="cef">Save event</button>`);
+}
+
+// ---------- daily snapshots and trends ----------
+function snapshotNow() {
+  const passes = passTimes().filter(T => slotTs(T) <= Date.now()), byHall = {}; let medDue = 0, medDoc = 0, tDue = 0, tDone = 0;
+  for (const h of halls()) { let a = 0, b = 0; passes.forEach(T => passItems(h.id, T).forEach(i => { a++; if (i.rec) b++; })); const ts = tasksList(h.id).filter(t => taskDue(t) <= Date.now()), td = ts.filter(t => taskDoneRec(t)).length;
+    byHall[h.id] = { census: residents(h.id).length, medDue: a, medDoc: b, tasksDue: ts.length, tasksDone: td }; medDue += a; medDoc += b; tDue += ts.length; tDone += td; }
+  return { date: todayKey(), ts: Date.now(), by: S.session.name, census: residents().length, medDue, medDoc, tasksDue: tDue, tasksDone: tDone, overdue: tasksList().filter(t => taskState(t) === "overdue").length, urgent: new Set(allAlerts().filter(a => a.tier >= 2).map(a => a.rid)).size, openShifts: shiftsAll().filter(s => s.date === todayKey() && s.status !== "Filled").length, halls: byHall };
+}
+function queueSnapshot() {
+  if (!S.db || !isLeader() || !S.loaded.res || !Object.keys(S.res).length) return; const key = todayKey() + ":" + new Date().getHours(); if (MS.snapKey === key) return; MS.snapKey = key;
+  setTimeout(() => { try { S.db.doc("snapshots/" + todayKey()).set(snapshotNow()).catch(e => console.warn(e)); } catch (e) { console.warn(e); } }, 1500);
+}
+function trendCharts() {
+  const hall = S.anHall || "all", now = Date.now(), inHall = e => hall === "all" || e.hall === hall || (S.res[e.rid] || {}).hall === hall;
+  const inc = S.events.filter(e => e.type === "incident" && inHall(e)), falls = inc.filter(e => e.data && e.data.kind === "Fall");
+  const weeks = Array.from({ length: 12 }, (_, i) => { const end = now - (11 - i) * 7 * DAY, st = end - 7 * DAY; return { l: new Date(end).toLocaleDateString([], { month: "short", day: "numeric" }), v: falls.filter(e => e.ts > st && e.ts <= end).length }; }), wmax = Math.max(1, ...weeks.map(w => w.v));
+  const DN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], inc30 = inc.filter(e => now - e.ts < 30 * DAY), heat = DN.map((_, d) => Array.from({ length: 8 }, (_, b) => inc30.filter(e => { const t = new Date(e.ts); return (t.getDay() + 6) % 7 === d && Math.floor(t.getHours() / 3) === b; }).length)), hmax = Math.max(1, ...heat.flat());
+  const snaps = Object.values(S.snapshots || {}).filter(s => s.date && now - new Date(s.date + "T12:00").getTime() < 84 * DAY).sort((a, b) => a.date.localeCompare(b.date));
+  const val = (s, a, b) => { const src = hall === "all" ? s : (s.halls || {})[hall] || {}; return src[b] ? Math.round(src[a] / src[b] * 100) : null; };
+  const pts = snaps.map(s => ({ d: s.date, med: val(s, "medDoc", "medDue"), task: val(s, "tasksDone", "tasksDue") })).filter(p => p.med != null || p.task != null);
+  const W = 600, Hh = 170, x = i => 36 + i * ((W - 50) / Math.max(1, pts.length - 1)), y = v => Hh - 24 - v / 100 * (Hh - 40);
+  const line = k => pts.map((p, i) => p[k] == null ? "" : `${x(i)},${y(p[k])}`).filter(Boolean).join(" ");
+  const chart = pts.length >= 2 ? `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Doses documented and tasks done, by day" class="trend-svg"><g class="grid">${[50, 75, 100].map(v => `<line x1="36" x2="${W - 14}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="4" y="${y(v) + 4}" font-size="10" fill="var(--ink-3)">${v}%</text>`).join("")}</g><polyline points="${line("med")}" fill="none" stroke="var(--accent)" stroke-width="2.5"/><polyline points="${line("task")}" fill="none" stroke="var(--attn)" stroke-width="2.5" stroke-dasharray="6 4"/>${pts.map((p, i) => `<text x="${x(i)}" y="${Hh - 6}" font-size="9" text-anchor="middle" fill="var(--ink-3)">${i === 0 || i === pts.length - 1 || pts.length <= 8 ? esc(p.d.slice(5)) : ""}</text>`).join("")}</svg><div class="faint tiny"><span class="trend-key" style="background:var(--accent)"></span>Doses documented <span class="trend-key" style="background:var(--attn)"></span>Tasks done that were due</div>`
+    : `<div class="empty" style="padding:8px 0">Trend lines need at least two saved days. ${pts.length ? `The first snapshot was saved on ${esc(fmtD(pts[0].d))}. ` : ""}One point is saved each day a leader opens the workspace. No history is invented.</div>`;
+  return `<div class="row-between" style="margin:18px 0 10px;flex-wrap:wrap;gap:10px"><h2 style="margin:0">Trends</h2><div class="seg" role="group" aria-label="Hall">${[["all", "All halls"], ...halls().map(h => [h.id, h.name])].map(([k, l]) => `<button aria-pressed="${hall === k}" data-act="anhall" data-k="${esc(k)}">${esc(l)}</button>`).join("")}</div></div>
+    <div class="grid g2">
+      ${panel("Follow-through by day", `<div class="panel-b">${chart}</div>`, `<span class="faint tiny">${pts.length} saved day${pts.length === 1 ? "" : "s"}</span>`)}
+      ${panel("Falls per week, last 12 weeks", `<div class="panel-b"><div class="pf-strip wk12" role="img" aria-label="Falls per week">${weeks.map(w => `<div><span class="pf-col"><i style="height:${Math.round(w.v / wmax * 100)}%"></i></span><b>${w.v}</b><span class="faint tiny">${esc(w.l)}</span></div>`).join("")}</div><div class="faint tiny">${falls.filter(e => now - e.ts < 84 * DAY).length} falls reported in 12 weeks, from incident reports.</div></div>`)}
+    </div>
+    ${panel("Incidents by day and time, last 30 days", `<div class="panel-b"><div class="heat" role="img" aria-label="Incidents by weekday and time of day"><span></span>${Array.from({ length: 8 }, (_, b) => `<span class="faint tiny">${pad(b * 3)}:00</span>`).join("")}${heat.map((row, d) => `<span class="faint tiny">${DN[d]}</span>${row.map((v, b) => `<i style="background:rgba(194,65,12,${v ? 0.18 + 0.82 * v / hmax : 0})" title="${DN[d]} ${pad(b * 3)}:00 · ${v}">${v || ""}</i>`).join("")}`).join("")}</div><div class="faint tiny">${inc30.length} incident${inc30.length === 1 ? "" : "s"}. Darker means more. A pattern to review with the falls committee, not a finding.</div></div>`)}`;
+}
+
+// ---------- personal goals and path (My Performance) ----------
+const myGoals = () => Object.entries(S.goals || {}).map(([id, g]) => ({ id, ...g })).filter(g => g.sid === S.session.sid && !g.archived);
+function growthPanels() {
+  const all = myGoals(), goals = all.filter(g => g.kind !== "path").sort((a, b) => (a.ts || 0) - (b.ts || 0)), path = all.find(g => g.kind === "path");
+  const due = COURSES.filter(c => ((c[3] || ["All"]).includes("All") || (c[3] || []).includes(S.session.role) || (c[3] || []).includes(roleGroup(S.session.role))) && !trainValid(trainRec(S.session.sid, c[0]))).length, shifts = shiftsAll().filter(s => s.status !== "Filled" && canWork(s) && !isLeader()).length;
+  return `<div class="grid g2" style="align-items:start">
+    ${panel("My goals", `${goals.length ? `<div class="panel-b goals">${goals.map(g => `<div class="goal"><div class="row-between"><b>${esc(g.title)}</b><span class="mono small">${g.pct || 0}%</span></div><span class="pf-bar"><i style="width:${g.pct || 0}%"></i></span><div class="goal-a">${g.note ? `<span class="faint tiny grow">${esc(g.note)}</span>` : `<span class="grow"></span>`}<select class="btn sm" data-act="goalpct" data-id="${esc(g.id)}" aria-label="Progress">${[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(p => `<option value="${p}" ${(g.pct || 0) === p ? "selected" : ""}>${p}%</option>`).join("")}</select><button class="btn sm ghost" data-act="goaldone" data-id="${esc(g.id)}">Remove</button></div></div>`).join("")}</div>` : `<div class="empty">No goals yet. Add one you are working toward, such as a certification or a course.</div>`}`, `<button class="btn sm pri" data-act="goalnew">${I.plus} Add goal</button>`)}
+    ${panel("My path", `<div class="panel-b">${path && (path.steps || []).length ? `<div class="path">${path.steps.map((t, i) => `<div class="pstep ${i < path.now ? "done" : i === path.now ? "now" : ""}"><span>${i < path.now ? "✓" : i + 1}</span><b>${esc(t)}</b><small>${i < path.now ? "done" : i === path.now ? "now" : "next"}</small></div>`).join("")}</div>` : `<div class="muted small">Lay out the steps you are aiming for, for example STNA, LPN, RN, Charge nurse.</div>`}
+      <div class="small muted" style="margin-top:12px"><b>Next steps open to you now:</b> ${due ? `<a href="#training">${due} required course${due === 1 ? "" : "s"} to complete</a>` : "training is up to date"}${shifts ? ` · <a href="#shifts">${shifts} open shift${shifts === 1 ? "" : "s"} you can pick up</a>` : ""}.</div></div>`, `<button class="btn sm" data-act="pathedit">Edit path</button>`)}
+  </div><div class="faint tiny" style="margin:-6px 0 12px">Goals and your path are yours. Only you and nursing leadership can read them.</div>`;
+}
+
+// ---------- before you walk in (leadership page) ----------
+function arrivalStrip() {
+  let seen = ""; try { seen = localStorage.getItem("fc_arrived_" + S.session.sid) || ""; } catch {}
+  if (seen === todayKey()) return "";
+  const D = leaderDecisions().length, ex = new Set(allAlerts().filter(a => a.tier >= 2).map(a => a.rid)).size, inc = S.events.filter(e => e.type === "incident" && Date.now() - e.ts < DAY).length; let un = 0; try { un = msgUnreadTotal(); } catch {}
+  const next = evFor(S.session.sid, todayKey()).find(e => hmNum(e.end) > new Date().getHours() + new Date().getMinutes() / 60);
+  return `<section class="arrive"><div><div class="arrive-k">Before you walk in</div><h2>${D} decision${D === 1 ? "" : "s"} waiting, ${ex} resident${ex === 1 ? "" : "s"} needing review${inc ? `, ${inc} incident${inc === 1 ? "" : "s"} since yesterday` : ""}.</h2><div class="arrive-s">${un ? `${un} unread message${un === 1 ? "" : "s"} and announcements` : "No unread messages"}${next ? ` · next on your calendar: ${esc(next.title)} at ${esc(next.start)}` : ""}</div></div><div class="arrive-a"><a class="btn pri" href="#brief" data-act="arrived">Read the brief</a><button class="btn" data-act="arrived">Start with decisions</button></div></section>`;
+}
+
+async function calPaint(cells) { const me = S.session.sid, wk = todayKey(weekStart(S.calWeek || 0)), id = me + "_" + wk, slots = JSON.parse(JSON.stringify(((S.avail || {})[id] || {}).slots || {})); for (const [d, h] of cells) { slots[d] = slots[d] || {}; slots[d][h] = S.calBrush || "available"; } await write(db => db.doc("avail/" + id).set({ sid: me, week: wk, slots, ts: Date.now() })); }
 function navGroups() { try { return (JSON.parse(localStorage.getItem("fc_navgrp") || "{}") || {})[S.session.sid] || {}; } catch { return {}; } }
 function saveNavGroups(st) { try { const all = JSON.parse(localStorage.getItem("fc_navgrp") || "{}") || {}; all[S.session.sid] = st; localStorage.setItem("fc_navgrp", JSON.stringify(all)); } catch {} }
 function view() {
@@ -2125,6 +2331,7 @@ function view() {
   if (v === "myday") return mydayView();
   if (v === "brief") return briefView();
   if (v === "availability") return availabilityView();
+  if (v === "calendar") return calendarView();
   if (v === "myshift") return myShiftView();
   if (v === "messages") return messagesView();
   if (v === "insights") return insightsView();
@@ -3233,12 +3440,13 @@ function surveyView() {
   const tab = S.survTab || "findings"; const F = complianceFindings();
   const byArea = {}; F.forEach(f => (byArea[f.area] = byArea[f.area] || []).push(f));
   const clear = SURV_AREAS.filter(a => !(byArea[a[0]] || []).some(f => f.sev >= 2)).length; const pct = Math.round(clear / SURV_AREAS.length * 100);
-  const tabs = [["findings", "What to fix"], ["rounds", "Daily rounds"], ["obs", "Med pass observation"], ["day", "Survey day"]];
+  const tabs = [["findings", "What to fix"], ["trace", "Mock tracer"], ["rounds", "Daily rounds"], ["obs", "Med pass observation"], ["day", "Survey day"]];
   let body = "";
   if (tab === "findings") { const area = S.survArea || "all"; const list = F.filter(f => area === "all" || f.area === area);
     body = `<div class="grid g4">${SURV_AREAS.map(([id, t, tag, desc]) => { const fs = byArea[id] || []; const top = Math.max(0, ...fs.map(f => f.sev));
       return `<button class="hall stripe s${top}" data-act="survarea" data-a="${id}" aria-pressed="${area === id}" style="${area === id ? "border-color:var(--accent)" : ""}"><div class="hall-top"><b>${esc(t)}</b></div><span class="tag code mono" style="align-self:flex-start">${esc(tag)}</span><span class="small muted">${esc(desc)}</span><span>${fs.length ? sevChip(top, `${fs.length} to fix`) : '<span class="tag ok">Clear</span>'}</span></button>`; }).join("")}</div>
       ${panel(area === "all" ? "Everything to fix, most serious first" : esc(SURV_AREAS.find(a => a[0] === area)[1]), listOr(list.map(f => findingRow(f)), "Nothing to fix here right now."), area !== "all" ? `<button class="btn sm ghost" data-act="survarea" data-a="all">Show all</button>` : `<span class="faint small">${list.length} items</span>`)}`; }
+  if (tab === "trace") body = tracerBody();
   if (tab === "rounds") body = `<div class="grid g2">${ROUNDS.map(([id, title, tag, when, items]) => { const d = roundDoc(id); const done = items.filter((_, i) => d.items[i]).length;
     return panel(`${esc(title)} <span class="tag code mono">${esc(tag)}</span>`, `<div class="panel-b" style="padding-bottom:0"><div class="progress small muted"><span>${esc(when)}</span><div class="bar"><i style="width:${Math.round(done / items.length * 100)}%"></i></div><span class="mono">${done}/${items.length}</span></div></div><ul class="checks">${items.map((t, i) => { const it = d.items[i]; return `<li class="${it ? "done" : ""}"><button class="checkbtn ${it ? "on" : ""}" data-act="roundtoggle" data-r="${id}" data-i="${i}" aria-pressed="${!!it}" aria-label="${esc(t)}">${it ? I.tick : ""}</button><div class="grow"><div class="ct">${esc(t)}</div>${it ? `<div class="faint tiny">${esc(it.by)} · ${fmtT(it.ts)}</div>` : ""}</div></li>`; }).join("")}</ul>`); }).join("")}</div>
     <div class="hint">Rounds reset each day and are kept as a dated log a surveyor can review. Found a problem? Fix it first, then check the box.</div>`;
@@ -3432,6 +3640,7 @@ function hbar(rows, unit) {
     return `<text x="150" y="${y + 19}" text-anchor="end" font-size="13" fill="var(--ink)">${esc(r.l)}</text><rect x="162" y="${y + 6}" width="${Math.max(2, w)}" height="18" rx="4" fill="${r.c || "var(--c1)"}"/><text x="${170 + Math.max(2, w)}" y="${y + 19}" font-size="13" fill="var(--ink-2)" font-family="var(--f-mono)">${r.v}${r.s ? " " + esc(r.s) : ""}</text>`; }).join("")}</svg></div>`;
 }
 function analyticsView() {
+  queueSnapshot();
   const rs = residents(); const cap = halls().reduce((a, h) => a + (+h.capacity || 0), 0);
   const passes = passTimes().filter(T => slotTs(T) <= Date.now()); let due = 0, doc = 0; passes.forEach(T => halls().forEach(h => { const it = passItems(h.id, T); due += it.length; doc += it.filter(x => x.rec).length; }));
   let F = []; try { F = complianceFindings(); } catch {}
@@ -3446,6 +3655,7 @@ function analyticsView() {
       ${panel("Survey findings, by area", `<div class="panel-b">${hbar(SURV_AREAS.map(([id, t]) => ({ l: t.length > 20 ? t.slice(0, 19) + "…" : t, v: F.filter(f => f.area === id).length })).filter(x => x.v).sort((a, b) => b.v - a.v).slice(0, 8), "Survey findings by area")}</div>`, `<a class="btn sm ghost" href="#survey">Survey Ready</a>`)}
       ${panel("Doses documented, by pass today", `<div class="panel-b">${hbar(passTimes().map(T => { let a = 0, b = 0; halls().forEach(h => { const it = passItems(h.id, T); a += it.length; b += it.filter(x => x.rec).length; }); return { l: T + " pass", v: b, s: "of " + a }; }), "Doses documented by pass")}</div>`)}
     </div>
+    ${trendCharts()}
     ${performanceCharts()}</div>`;
 }
 
@@ -3693,6 +3903,32 @@ function closeDrawer() { S.drawerOpen = false; renderDrawer(); }
 // Actions (delegated)
 // ======================================================================
 const ACT = {
+  arrived: () => { try { localStorage.setItem("fc_arrived_" + S.session.sid, todayKey()); } catch {} render(); },
+  anhall: el => { S.anHall = el.dataset.k; render(); },
+  calweek: el => { S.calWeek = Math.max(0, Math.min(5, (S.calWeek || 0) + (+el.dataset.d))); S.calSugg = null; render(); },
+  caloverlay: () => { S.calOverlay = !S.calOverlay; render(); },
+  calbrush: el => { S.calBrush = el.dataset.k; render(); },
+  calpaint: el => calPaint([[+el.dataset.d, +el.dataset.h]]),
+  calpaintday: el => calPaint(Array.from({ length: CAL_H1 - CAL_H0 }, (_, i) => [+el.dataset.d, CAL_H0 + i])),
+  calfind: () => { const start = weekStart(S.calWeek || 0), wk = todayKey(start), days = Array.from({ length: 7 }, (_, i) => todayKey(start + i * DAY)), list = calFindTime(wk, days); S.calSugg = { wk, list }; toast(list.length ? `Found ${list.length} time${list.length === 1 ? "" : "s"} when all leaders are free` : "No shared free hour left this week. Try the next week.", !list.length); render(); },
+  calbook: async el => { const h = +el.dataset.h, others = leaders3().filter(p => p.id !== S.session.sid).map(p => p.id);
+    if (await write(db => db.doc("calendar/" + uid("c")).set({ sid: S.session.sid, by: S.session.name, date: el.dataset.date, start: pad(h) + ":00", end: pad(h + 1) + ":00", kind: "meet", title: "Leadership sync", with: others, ts: Date.now() }), "Leadership sync booked on all three calendars")) { S.calSugg = null; audit("Booked a leadership sync", el.dataset.date, pad(h) + ":00"); render(); } },
+  calnew: () => calEventModal(),
+  calev: el => { const e = calEvents().find(x => x.id === el.dataset.id); if (!e) return; openModal(e.title, `<div class="kv"><div><span class="label">When</span><b>${esc(fmtD(e.date))} · ${esc(e.start)} to ${esc(e.end)}</b></div><div><span class="label">Type</span><b>${esc(CAL_KINDS[e.kind] || "Meeting")}</b></div>${e.where ? `<div><span class="label">Where</span><b>${esc(e.where)}</b></div>` : ""}<div><span class="label">Organiser</span><b>${esc(e.by || staffName(e.sid))}</b></div>${(e.with || []).length ? `<div style="grid-column:1/-1"><span class="label">With</span><b>${esc(e.with.map(staffName).join(", "))}</b></div>` : ""}</div>`, `<button class="btn" data-act="close">Close</button>${e.sid === S.session.sid ? `<button class="btn" data-act="calcancel" data-id="${esc(e.id)}">Cancel this event</button>` : ""}`); },
+  calcancel: async el => { const e = calEvents().find(x => x.id === el.dataset.id); if (!e || e.sid !== S.session.sid) return; if (await write(db => db.doc("calendar/" + e.id).update({ cancelled: true }), "Event cancelled")) closeModal(); },
+  goalnew: () => openModal("Add a goal", `<form class="form" data-form="goalsave" id="gof"><label class="field"><span>Goal</span><input type="text" id="go-title" maxlength="100" required placeholder="e.g. Wound care certification"></label><label class="field"><span>Note (optional)</span><input type="text" id="go-note" maxlength="140" placeholder="e.g. Course 2 of 5"></label></form>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" type="submit" form="gof">Add goal</button>`),
+  goalpct: async el => { const g = myGoals().find(x => x.id === el.dataset.id); if (g) await write(db => db.doc("goals/" + g.id).update({ pct: +el.value }), "Progress saved"); },
+  goaldone: async el => { const g = myGoals().find(x => x.id === el.dataset.id); if (g) await write(db => db.doc("goals/" + g.id).update({ archived: true }), "Goal removed"); },
+  pathedit: () => { const p = myGoals().find(g => g.kind === "path") || { steps: [], now: 0 }; openModal("My path", `<form class="form" data-form="pathsave" id="paf"><label class="field"><span>Steps, in order, separated by commas</span><input type="text" id="pa-steps" maxlength="200" required value="${esc((p.steps || []).join(", "))}" placeholder="STNA, LPN, RN, Charge nurse"></label><label class="field"><span>Which step are you on now? (1 for the first)</span><input type="number" id="pa-now" min="1" max="8" value="${(p.now || 0) + 1}"></label></form>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" type="submit" form="paf">Save path</button>`); },
+  briefown: async el => { if (!can("tasks")) return; const e = briefData().ex.find(x => x.key === el.dataset.k); if (!e || e.owner) return; const id = uid("k");
+    if (await write(db => db.doc("tasks/" + id).set({ id, ...(e.rid ? { rid: e.rid } : {}), hall: e.hall || null, title: `${e.kind}: ${e.text}`.slice(0, 160), type: "Assessment", due: hhmm(Math.min(Date.now() + 2 * H, slotTs("23:59"))), priority: e.sev >= 2 ? "Urgent" : "High", assignee: S.session.name, recurring: false, date: todayKey(), done: {}, createdBy: by(), createdAt: Date.now(), brief: e.key }), "It's yours. A follow-up task was added to your list.")) audit("Took ownership from the morning brief", e.rid ? rname(S.res[e.rid]) : hallName(e.hall), e.kind); },
+  tracer: el => { const e = S.events.find(x => x.id === el.dataset.id); if (e) tracerModal(e); },
+  slashfill: el => { const i = $("#msg-text"); if (i) { i.value = el.dataset.t; i.focus(); } },
+  dmstart: el => { if (!el.value) return; S.msgCh = dmId(S.session.sid, el.value); S.msgSummary = null; render(); setTimeout(() => { const i = $("#msg-text"); if (i) i.focus(); }, 60); },
+  msgtask: el => { const m = (S.msgs || []).find(x => x.id === el.dataset.id); if (m && can("tasks")) msgTaskModal(m); },
+  msgpin: async el => { const m = (S.msgs || []).find(x => x.id === el.dataset.id); if (!m || !(isLeader() || ["RN", "LPN"].includes(S.session.role))) return; await write(db => db.doc("msgs/" + m.id).update({ pinned: !m.pinned }), m.pinned ? "Unpinned" : "Pinned for this channel"); },
+  msgesc: async el => { const m = (S.msgs || []).find(x => x.id === el.dataset.id); if (!m || isDm(m.ch)) return; const hall = String(m.ch).startsWith("hall-") ? m.ch.slice(5) : null;
+    if (await write(async db => { await db.doc("desk/" + uid("d")).set({ cat: "Other", pri: "High", text: `From ${m.by}: ${m.text}`.slice(0, 2000), sid: S.session.sid, by: S.session.name, anon: false, ts: Date.now(), status: "Open", replies: [], from: "message", msg: m.id, hall }); await db.doc("msgs/" + uid("m")).set({ ch: m.ch, sid: S.session.sid, by: S.session.name, text: ("Escalated to the DON & ADON Desk: " + m.text).slice(0, 800), ts: Date.now(), urgent: true, esc: true }); }, "Escalated to the DON & ADON Desk")) audit("Escalated a message", hall ? hallName(hall) : "Facility", String(m.text).slice(0, 120)); },
   navgrp: el => { const st = navGroups(), g = el.dataset.g; st[g] = el.getAttribute("aria-expanded") !== "true"; saveNavGroups(st); render(); },
   fpfilter: el => { S.fpFilter = el.dataset.k; render(); },
   avweek: el => { S.avWeek = Math.max(0, Math.min(7, (S.avWeek || 0) + (+el.dataset.d))); render(); },
@@ -3995,6 +4231,14 @@ document.addEventListener("keydown", ev => { if ((ev.metaKey || ev.ctrlKey) && e
 const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
 const chk = id => { const el = document.getElementById(id); return !!(el && el.checked); };
 const FORM = {
+  calsave: async () => { const title = v("ce-title"), date = v("ce-date"), a = v("ce-start"), b = v("ce-end"); if (!title || !date || !a || !b) return; if (b <= a) return ($("#ce-err").textContent = "The end time must be after the start time.");
+    const withIds = [...document.querySelectorAll(".ce-with:checked")].map(x => x.value);
+    if (await write(db => db.doc("calendar/" + uid("c")).set({ sid: S.session.sid, by: S.session.name, date, start: a, end: b, kind: v("ce-kind") || "meet", title: title.slice(0, 80), where: v("ce-where").slice(0, 60), with: withIds, ts: Date.now() }), "Event saved")) closeModal(); },
+  goalsave: async () => { const t = v("go-title"); if (!t) return; if (await write(db => db.doc("goals/" + uid("g")).set({ sid: S.session.sid, kind: "goal", title: t.slice(0, 100), note: v("go-note").slice(0, 140), pct: 0, ts: Date.now() }), "Goal added")) closeModal(); },
+  pathsave: async () => { const steps = v("pa-steps").split(",").map(x => x.trim()).filter(Boolean).slice(0, 8); if (!steps.length) return; const now = Math.max(0, Math.min(steps.length - 1, (+v("pa-now") || 1) - 1));
+    if (await write(db => db.doc("goals/path_" + S.session.sid).set({ sid: S.session.sid, kind: "path", steps, now, ts: Date.now() }), "Path saved")) closeModal(); },
+  msgtask: async f => { const m = (S.msgs || []).find(x => x.id === f.dataset.id); if (!m || !can("tasks")) return; const title = v("mt-title"), due = v("mt-due"); if (!title || !due) return; const id = uid("k"), hall = String(m.ch).startsWith("hall-") ? m.ch.slice(5) : (S.session.hall || null), who = v("mt-as");
+    if (await write(async db => { await db.doc("tasks/" + id).set({ id, title: title.slice(0, 160), type: "Documentation", due, priority: "Routine", assignee: who, hall, recurring: false, date: todayKey(), done: {}, createdBy: by(), createdAt: Date.now(), from: "message", ch: m.ch, msg: m.id }); await db.doc("msgs/" + uid("m")).set({ ch: m.ch, sid: S.session.sid, by: S.session.name, text: `Task created for ${who.replace(/,.*/, "")}: ${title.slice(0, 160)} · due ${fmtT(slotTs(due))}`, ts: Date.now(), urgent: false, task: id }); }, "Task created")) { audit("Created task from a message", hall ? hallName(hall) : "Facility", title); closeModal(); } },
   tonew: async () => { const from = v("to-from"), to = v("to-to"); if (!from || !to || to < from) return toast("Check the dates: the last day can't be before the first.", true); if (from < todayKey()) return toast("Pick dates from today onward.", true); if (dayKeys(from, to).length > 14) return toast("Ask for up to 14 days at a time.", true);
     const me = S.staff[S.session.sid] || {};
     if (await write(db => db.doc("timeoff/" + uid("o")).set({ sid: S.session.sid, by: S.session.name, role: S.session.role, hall: me.hall || null, from, to, kind: v("to-kind"), shift: v("to-shift"), note: v("to-note").slice(0, 200), status: "Requested", ts: Date.now() }), "Request sent to leadership")) audit("Requested time off", S.session.name, `${from} to ${to}`); },

@@ -205,8 +205,51 @@ async function legacySmoke(b) {
   await p.locator(`[data-act=toapprove][data-cover][data-id="${myTo ? myTo.id : ""}"]`).click(); await p.waitForTimeout(1200);
   check("approving time off posts an open shift for cover", !!myTo && db.store.get("timeoff\u0000" + myTo.id).data.status === "Approved" && db.rows("shifts").length === sh0 + 1 && db.rows("shifts").some(x => x.data.timeoff === myTo.id && x.data.status === "Open"), `${sh0} -> ${db.rows("shifts").length}`);
   await p.goto(BASE + "/app#analytics"); await p.waitForTimeout(900);
-  check("Analytics has the outcome, time-of-day and by-hall charts", (await p.locator(".donut svg").count()) === 1 && (await p.locator(".pf-strip > div").count()) === 8 && (await p.locator(".pf-tbl tbody tr").count()) === 4);
+  check("Analytics has the outcome, time-of-day and by-hall charts", (await p.locator(".donut svg").count()) === 1 && (await p.locator(".pf-strip:not(.wk12) > div").count()) === 8 && (await p.locator(".pf-tbl tbody tr").count()) === 4);
   check("nothing was refused that the interface offered", db.refused.filter(x => /timeoff|shifts|posts|desk|msgs/.test(x) && !/leadership decides/.test(x)).length === 0, db.refused.slice(-4).join("; "));
+
+  console.log("Leadership ideas");
+  await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(900);
+  check("the leadership page lists decisions with their action buttons", (await p.locator(".decisions .dec-list li").count()) >= 1 && (await p.locator(".decisions .dec-a .btn").count()) >= 1, (await p.locator(".decisions .dec-list li").count()) + " decisions");
+  check("the leadership page shows a live feed from the audit trail", (await p.locator(".floor-feed li").count()) >= 1);
+  await p.goto(BASE + "/app#brief"); await p.waitForTimeout(900); await p.locator("[data-act=briefown]").first().click(); await p.waitForTimeout(1000);
+  check("'Own it' on the brief creates a follow-up task for that leader", db.rows("tasks").some(t => t.data.brief && /Monique/.test(t.data.assignee)) && /Owned by Monique/.test(await body2()) && /Handled in the last 24 hours/.test(await body2()));
+  await p.goto(BASE + "/app#survey"); await p.waitForTimeout(800); await p.locator("[data-act=survtab][data-t=trace]").click(); await p.waitForTimeout(500);
+  const trN = await p.locator("[data-act=tracer]").count(); await p.locator("[data-act=tracer]").first().click(); await p.waitForTimeout(500);
+  check("the mock tracer walks an incident through the record", trN >= 1 && (await p.locator(".tr-steps li").count()) === 8 && (await p.locator(".tr-steps li.gap .btn").count()) >= 1, trN + " incidents");
+  await p.locator("#modal [data-act=close]").first().click(); await p.waitForTimeout(300);
+  await p.goto(BASE + "/app#messages"); await p.waitForTimeout(600); await p.locator('[data-act=msgch][data-ch="hall-100"]').click(); await p.waitForTimeout(500);
+  await p.fill("#msg-text", "Linen cart needs restocking before the evening round"); await p.click("form[data-form=msgsend] button[type=submit]"); await p.waitForTimeout(900);
+  const plain = db.rows("msgs").find(m => /Linen cart/.test(m.data.text));
+  await p.locator(`[data-act=msgpin][data-id="${plain.id}"]`).click(); await p.waitForTimeout(800);
+  await p.locator(`[data-act=msgtask][data-id="${plain.id}"]`).click(); await p.waitForTimeout(400); await p.selectOption("#mt-as", { label: "Jordan Ellis, STNA" }); await p.click("button[form=mtf]"); await p.waitForTimeout(1000);
+  check("a message can be pinned and turned into a task", db.store.get("msgs\u0000" + plain.id).data.pinned === true && db.rows("tasks").some(t => t.data.msg === plain.id && t.data.assignee === "Jordan Ellis, STNA") && /Pinned/i.test(await p.locator(".ch-side").innerText()) && /Open tasks from this chat/i.test(await p.locator(".ch-side").innerText()), JSON.stringify([db.store.get("msgs\u0000" + plain.id).data.pinned, db.rows("tasks").filter(t => t.data.msg).map(t => t.data.assignee), await p.locator(".ch-side").innerText().catch(() => "none")]));
+  const dk = db.rows("desk").length; await p.locator(`[data-act=msgesc][data-id="${plain.id}"]`).click(); await p.waitForTimeout(1000);
+  check("a message can be escalated to the Desk", db.rows("desk").length === dk + 1 && db.rows("desk").some(d => d.data.msg === plain.id && d.data.pri === "High"));
+  await p.selectOption("[data-act=dmstart]", "rn"); await p.waitForTimeout(500); await p.fill("#msg-text", "Can you lead the huddle at seven?"); await p.click("form[data-form=msgsend] button[type=submit]"); await p.waitForTimeout(900);
+  check("a direct message goes to one person", db.rows("msgs").some(m => m.data.ch === "dm:don|rn" && /huddle/.test(m.data.text)) && /Only the two of you/.test(await body2()));
+  await switchTo("cna");
+  check("a third person cannot read or post into a direct conversation", (await p.evaluate(async () => (await (await window.claude.use("db")).collection("msgs").get()).docs.every(d => !String(d.data().ch).startsWith("dm:")))) && (await tryDb("msgs/test_dm", "set", { ch: "dm:don|rn", sid: "cna", text: "x", ts: 1 })) === "not_granted");
+  await switchTo("rn"); await p.goto(BASE + "/app#messages"); await p.waitForTimeout(700);
+  check("the other person sees the direct message", (await p.locator('[data-act=msgch][data-ch="dm:don|rn"]').count()) === 1);
+
+  await p.goto(BASE + "/app#performance"); await p.waitForTimeout(700); await p.locator("[data-act=goalnew]").click(); await p.waitForTimeout(300); await p.fill("#go-title", "Wound care certification"); await p.click("button[form=gof]"); await p.waitForTimeout(900);
+  const goal = db.rows("goals").find(g => g.data.sid === "rn");
+  await p.selectOption(`[data-act=goalpct][data-id="${goal ? goal.id : ""}"]`, "40"); await p.waitForTimeout(800);
+  check("staff keep private goals with progress", !!goal && db.store.get("goals\u0000" + goal.id).data.pct === 40 && /Wound care certification/.test(await body2()) && (await tryDb("goals/test_other", "set", { sid: "don", kind: "goal", title: "x" })) === "not_granted");
+  await switchTo("cna");
+  check("other staff cannot read someone's goals or write on a leader's calendar", (await p.evaluate(async () => (await (await window.claude.use("db")).collection("goals").get()).size)) === 0 && (await tryDb("calendar/test_c", "set", { sid: "don", date: "2026-12-01", start: "09:00", end: "10:00", title: "x" })) === "not_granted" && (await tryDb("snapshots/2026-01-01", "set", { date: "2026-01-01" })) === "not_granted");
+  await switchTo("don"); await p.evaluate(() => { try { localStorage.removeItem("fc_arrived_don"); } catch {} }); await p.goto(BASE + "/app#dashboard"); await p.reload(); await p.waitForTimeout(3500);
+  const hadStrip = await p.locator(".arrive").count(); await p.locator(".arrive button[data-act=arrived]").click(); await p.waitForTimeout(500);
+  check("leaders get a 'before you walk in' summary once a day", hadStrip === 1 && (await p.locator(".arrive").count()) === 0);
+  check("a daily snapshot is saved for trends", db.rows("snapshots").some(x => x.data.census === 100 && x.data.halls && Object.keys(x.data.halls).length === 4), JSON.stringify(db.rows("snapshots").map(x => x.id)));
+  await p.goto(BASE + "/app#calendar"); await p.waitForTimeout(900);
+  const evN = await p.locator(".cal-ev").count(); await p.locator('.cal-c[data-d="5"][data-h="10"]').click(); await p.waitForTimeout(800);
+  await p.locator("[data-act=calfind]").click(); await p.waitForTimeout(600); const sg = await p.locator(".cal-sugg").count(); if (sg) { await p.locator(".cal-sugg").first().click(); await p.waitForTimeout(900); }
+  await p.locator("[data-act=calnew]").click(); await p.waitForTimeout(300); await p.fill("#ce-title", "Pharmacy consult review"); await p.click("button[form=cef]"); await p.waitForTimeout(900);
+  check("the leadership calendar shows events, paints availability and finds a shared time", evN >= 1 && db.rows("avail").some(a => a.data.sid === "don" && ((a.data.slots || {})[5] || {})[10] === "available") && sg >= 1 && db.rows("calendar").some(e => e.data.title === "Leadership sync" && (e.data.with || []).length === 2) && db.rows("calendar").some(e => e.data.title === "Pharmacy consult review"), `${evN} events, ${sg} suggestions`);
+  await p.goto(BASE + "/app#analytics"); await p.waitForTimeout(900);
+  check("Analytics shows trends from real history only", (await p.locator(".heat i").count()) === 56 && (await p.locator(".pf-strip.wk12 > div").count()) === 12 && /Trend lines need at least two saved days/.test(await body2()));
 
   console.log("Session");
   await p.reload(); await p.waitForTimeout(3000); check("still signed in after reload", (await p.locator("nav.rail").count()) > 0);
