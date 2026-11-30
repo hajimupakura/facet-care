@@ -320,17 +320,17 @@ function shell() {
   const overdueCt = tasksList().filter(t => taskState(t) === "overdue").length;
   const nav = [
     myShiftAllowed() ? ["myshift", "Command Center", I.me, 0] : null,
-    ["dashboard", "Facility overview", I.home, urgentCt],
+    roleKind() === "leader" ? null : ["dashboard", "Facility overview", I.home, urgentCt],
     ...halls().map(h => ["hall-" + h.id, h.name, I.hall, 0]),
     "My work",
     (can("ai") || (window.__STANDALONE && can("notes"))) ? ["ai", "AI Briefing", I.spark, 0] : null,
-    can("meds") ? ["planner", "Pass Planner", I.sort, 0] : null,
-    can("meds") ? ["medpass", "eMAR & Med Pass", I.pill, 0] : null,
+    can("meds") && roleKind() !== "leader" ? ["planner", "Pass Planner", I.sort, 0] : null,
+    can("meds") && roleKind() !== "leader" ? ["medpass", "eMAR & Med Pass", I.pill, 0] : null,
     ["rn", "lpn", "leader"].includes(roleKind()) ? ["admit", "New Admission", I.plus, 0] : null,
     ["rn", "lpn", "leader"].includes(roleKind()) ? ["insights", "Clinical Insights", I.pulse, (() => { try { return residents().filter(r => rehospRisk(r).tier >= 3).length; } catch { return 0; } })()] : null,
     myShiftAllowed() && can("vitals") ? ["udas", "Assessments (UDAs)", I.clip, 0] : null,
     ["rn", "lpn", "leader"].includes(roleKind()) ? ["wounds", "Wound Care", I.doc, 0] : null,
-    ["checkoff", "Check-off", I.check, 0],
+    roleKind() !== "leader" ? ["checkoff", "Check-off", I.check, 0] : null,
     (can("notes") || can("notes.med")) ? ["docs", "Notes", I.doc, 0] : null,
     (can("notes") || can("notes.med")) ? ["templates", "Note Templates", I.sheet, 0] : null,
     (can("tasks") || can("tasks.cna") || can("tasks.view")) ? ["tasks", "Tasks", I.list, overdueCt] : null,
@@ -353,11 +353,15 @@ function shell() {
     ["hub", "Policies & References", I.bulb, 0],
     (can("staff") || can("audit") || can("facility")) ? "Admin" : null,
     (can("staff") || can("audit") || can("facility")) ? ["admin", "Staff & audit", I.shield, 0] : null,
+    roleKind() === "leader" ? "Covering the floor" : null,
+    roleKind() === "leader" ? ["medpass", "eMAR & Med Pass", I.pill, 0] : null,
+    roleKind() === "leader" ? ["planner", "Pass Planner", I.sort, 0] : null,
+    roleKind() === "leader" ? ["checkoff", "Check-off", I.check, 0] : null,
   ].filter(Boolean).filter(n => typeof n === "string" || navAllowed(n[0])).filter((n, i, arr) => typeof n !== "string" || (arr[i + 1] && typeof arr[i + 1] !== "string"));
-  const cur = S.view.startsWith("r-") ? "hall-" + (S.res[S.view.slice(2)] || {}).hall : S.view;
+  const cur = S.view.startsWith("r-") ? "hall-" + (S.res[S.view.slice(2)] || {}).hall : S.view === "dashboard" && roleKind() === "leader" ? "myshift" : S.view;
   const link = n => `<a href="#${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ""}>${n[2]}${esc(n[1])}${n[3] ? `<span class="ct">${n[3]}</span>` : ""}</a>`;
   const firstHall = nav.findIndex(n => typeof n !== "string" && n[0].startsWith("hall-")); const rail = nav.map((n, i) => typeof n === "string" ? `<div class="label grp">${esc(n)}</div>` : (i === firstHall ? '<div class="label grp">Halls</div>' : "") + link(n)).join("");
-  const tabs = [myShiftAllowed() ? ["myshift", "Command", I.me] : ["dashboard", "Home", I.home], can("meds") ? ["medpass", "Med Pass", I.pill] : ["hall-" + (S.session.hall || (halls()[0] || {}).id), "My hall", I.hall], ["checkoff", "Check-off", I.check], can("ai") ? ["ask", "Ask AI", I.chat] : ["tasks", "Tasks", I.list]];
+  const tabs = roleKind() === "leader" ? [["myshift", "Command", I.me], ["standup", "Meeting", I.list], ["tasks", "Tasks", I.list], ["messages", "Messages", I.chat]] : [myShiftAllowed() ? ["myshift", "Command", I.me] : ["dashboard", "Home", I.home], can("meds") ? ["medpass", "Med Pass", I.pill] : ["hall-" + (S.session.hall || (halls()[0] || {}).id), "My hall", I.hall], ["checkoff", "Check-off", I.check], can("ai") ? ["ask", "Ask AI", I.chat] : ["tasks", "Tasks", I.list]];
   const initialsOf = S.session.name.split(" ").map(x => x[0]).slice(0, 2).join("");
   return `<header class="top"><div class="top-in">
     <a class="brand" href="#dashboard" style="text-decoration:none;color:inherit"><div class="brand-mark">F</div><div style="min-width:0"><b>Facet Care</b><span>${esc(S.cfg.short || S.cfg.name)} · ${esc(sh.name)} shift</span></div></a>
@@ -380,6 +384,7 @@ function shell() {
 // Home (friendly dashboard)
 // ======================================================================
 function dashboardView() {
+  if (roleKind() === "leader") return leaderView();
   const sh = shiftNow(); const hr = new Date().getHours();
   const greet = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
   const first = S.session.name.split(/[ ,]/)[0];
@@ -1185,8 +1190,11 @@ function workingStyle(rv) {
 
 // ---------- facility pulse on the Command Center ----------
 function demoOutdated() { try { const sd = seedData(); const want = sd.config.facility.halls.map(h => h.name).join(), have = halls().map(h => h.name).join(); return want !== have || !Object.keys(S.posts || {}).length && false || staleDays() >= 2 || !Object.values(S.staff).some(x => x.demo === false); } catch { return false; } }
+function demoBanner() {
+  return demoOutdated() ? `<div class="banner-up"><div><b>New demo data is ready.</b> <span class="muted small">${S.session.role === "DON" ? "Reload the fictional facility so the halls, staff and dates match this version." : "Only the Director of Nursing account can reload the fictional facility. Switch to it, then choose Update demo data."}</span></div>${S.session.role === "DON" ? `<button class="btn pri sm" data-act="refreshdemo">Update demo data</button>` : S.staff.don && S.staff.don.demo ? `<button class="btn pri sm" data-act="switchrole" data-sid="don">Switch to the DON account</button>` : ""}</div>` : "";
+}
 function nosPulse(m) {
-  const upd = demoOutdated() ? `<div class="banner-up"><div><b>New demo data is ready.</b> <span class="muted small">${S.session.role === "DON" ? "Reload the fictional facility so the halls, staff and dates match this version." : "Only the Director of Nursing account can reload the fictional facility. Switch to it, then choose Update demo data."}</span></div>${S.session.role === "DON" ? `<button class="btn pri sm" data-act="refreshdemo">Update demo data</button>` : S.staff.don && S.staff.don.demo ? `<button class="btn pri sm" data-act="switchrole" data-sid="don">Switch to the DON account</button>` : ""}</div>` : "";
+  const upd = demoBanner();
   const hs = halls().map(h => { const rs = residents(h.id), al = new Set(allAlerts(h.id).filter(a => a.tier >= 2).map(a => a.rid)).size; const onShift = staffList().filter(s => s.hall === h.id && s.role !== "Administrator").length; return `<a class="pulse-h" href="#hall-${h.id}" style="--c:${esc(h.color)}"><span class="tiny faint">${esc(h.name)}</span><b>${rs.length}</b><span class="tiny ${al ? "t-urg" : "faint"}">${al ? al + " need attention" : "Stable"} · ${onShift} staff</span></a>`; }).join("");
   const ann = needsAck(), latest = postsSorted()[0], openS = shiftsAll().filter(s => s.status !== "Filled" && canWork(s)), desk = isLeader() ? deskItems().filter(d => d.status !== "Resolved").length : deskItems().filter(d => (d.replies || []).length && d.status !== "Resolved").length;
   const kud = kudosAll().filter(k => k.to === S.session.sid && Date.now() - k.ts < 7 * DAY);
@@ -1328,33 +1336,92 @@ function leaderBriefing(L) {
   return `${greetWord()}, ${firstName()}. Across ${halls().length} halls you have ${L.hs.reduce((s, h) => s + h.census, 0)} residents. ${crit ? `${crit} resident${crit > 1 ? "s are" : " is"} in an emergency range and ${L.alerts.length - crit > 0 ? (new Set(L.alerts.map(a => a.rid)).size - crit) + " more need urgent review" : "no others need urgent review"}.` : "No emergency-range alerts right now."} ${late ? `${late} doses are past their window facility-wide.` : "Med passes are on time."} ${L.unfilled.length ? `${L.unfilled.length} shift${L.unfilled.length > 1 ? "s" : ""} in the next 48 hours still need coverage` : "Staffing is covered for the next 48 hours"}${L.toApprove.length ? `, and ${L.toApprove.length} pickup request${L.toApprove.length > 1 ? "s are" : " is"} waiting for your approval` : ""}. ${L.deskHigh.length ? `${L.deskHigh.length} high-priority desk request${L.deskHigh.length > 1 ? "s" : ""} need you.` : ""}`;
 }
 function leaderView() {
-  const L = leaderModel(), crit = L.hs.reduce((s, h) => s + h.crit, 0);
-  const decisions = [
-    ...L.alerts.filter(a => a.tier >= 3).map(a => ({ t: 3, text: `${rname(S.res[a.rid])} ${rloc(S.res[a.rid])} (${hallName(S.res[a.rid].hall)}): ${a.label} — ${a.detail}`, href: `#r-${a.rid}`, btn: "Review" })),
-    ...L.deskHigh.map(d => ({ t: 2, text: `${d.cat}: “${d.text.slice(0, 90)}${d.text.length > 90 ? "…" : ""}” — ${d.anon ? "anonymous" : d.by}`, href: "#desk", btn: "Respond" })),
-    ...L.toApprove.map(s => ({ t: 1, text: `${Object.keys(s.requests).length} pickup request${Object.keys(s.requests).length > 1 ? "s" : ""} for ${s.shift} ${s.role} · ${hallName(s.hall)} on ${new Date(s.date + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}`, href: "#shifts", btn: "Approve" })),
-    ...L.unfilled.filter(s => !Object.keys(s.requests || {}).length).slice(0, 4).map(s => ({ t: 1, text: `No one has picked up ${s.shift} ${s.role} · ${hallName(s.hall)} on ${new Date(s.date + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}`, href: "#shifts", btn: "Staff it" })),
-    ...L.hoUnack.map(e => ({ t: 1, text: `Handoff from ${e.by} (${e.data.scope === "all" ? "facility" : hallName(e.data.scope)}) not acknowledged`, href: "#handoff", btn: "View" })),
-    ...L.findings.filter(f => f.sev === 3).slice(0, 3).map(f => ({ t: 2, text: `Survey risk: ${f.title || f.text || f.tag || "high-risk finding"}`, href: "#survey", btn: "Fix" })),
-  ];
-  const kpi = (l, v, s, t = 0, href = "") => `<a class="stat ${t ? "s" + t : ""}" href="${href || "#"}"><span class="label">${l}</span><span class="v">${v}${s ? ` <small>${s}</small>` : ""}</span></a>`;
-  const census = L.hs.reduce((s, h) => s + h.census, 0), cap = halls().reduce((s, h) => s + (h.capacity || 0), 0), due = L.hs.reduce((s, h) => s + h.due, 0), doc = L.hs.reduce((s, h) => s + h.doc, 0);
-  const convo = MS.convo.slice(-4).map(c => `<div class="msg ${c.who}"><div>${esc(c.text)}</div><time>${fmtT(c.ts)}</time></div>`).join("") || `<div class="msg ai"><div>${esc(leaderBriefing(L))}</div><time>${fmtT(Date.now())}</time></div>`;
-  return `<div class="page myshift">${roleHero(S.session.role === "DON" ? "Director of Nursing" : "Assistant Director of Nursing", "facility view", `<div class="ms-status s-${crit ? "attn" : L.deskHigh.length || L.unfilled.length ? "slight" : "ok"}"><div><div class="ms-pill">${crit ? `${crit} emergency alert${crit > 1 ? "s" : ""}` : L.deskHigh.length || L.unfilled.length ? "Items need your decision" : "Building is steady"}</div><div class="small faint" style="margin-top:6px">${decisions.length} item${decisions.length === 1 ? "" : "s"} waiting on you</div></div></div>`)}
-    ${roleStrip()}${nosPulse({})}
-    <div class="stats">${kpi("Census", census, cap ? `/ ${cap} beds` : "", 0, "#dashboard")}${kpi("Residents needing attention", new Set(L.alerts.map(a => a.rid)).size, `${crit} emergency`, crit ? 3 : L.alerts.length ? 2 : 0, "#monitor")}${kpi("Doses documented", due ? Math.round(doc / due * 100) + "%" : "—", `${doc} of ${due} due so far`, due && doc / due < 0.85 ? 2 : 0, "#analytics")}${kpi("Open shifts, 48 h", L.unfilled.length, `${L.toApprove.length} to approve`, L.unfilled.length ? 1 : 0, "#shifts")}${kpi("Survey findings", L.findings.length, `${L.findings.filter(f => f.sev === 3).length} high risk`, L.findings.some(f => f.sev === 3) ? 2 : L.findings.length ? 1 : 0, "#survey")}${kpi("Incidents, 24 h", L.inc24.length, "", L.inc24.length ? 1 : 0, "#incidents")}</div>
-    <div class="grid g2 ms-grid">
-      <section class="panel"><div class="panel-h"><h2>Needs your decision</h2><div class="r faint tiny">Emergencies first, then people and staffing</div></div><ol class="todo">${decisions.slice(0, 9).map(x => `<li class="t${x.t}"><div class="grow small">${esc(x.text)}</div><a class="btn sm ${x.t >= 2 ? "pri" : ""}" href="${x.href}">${x.btn}</a></li>`).join("") || `<li><div class="grow"><b>Nothing waiting on you.</b><div class="small muted">Round the halls or check in with your charge nurses.</div></div></li>`}</ol></section>
-      <section class="panel copilot"><div class="panel-h"><h2 class="cp-h">${I.spark} Leadership co-pilot</h2><div class="r"><button class="btn sm ${vprefs().on ? "on" : ""}" data-act="voicetoggle">${vprefs().on ? "🔊 Voice on" : "🔇 Voice off"}</button></div></div><div class="convo">${convo}</div>
-        <form class="ask-row" data-form="copilot"><button type="button" class="mic ${MS.listening ? "rec" : ""}" data-act="copilotmic" aria-label="Talk to your co-pilot">${I.mic}</button><input id="cp-q" placeholder="Ask: which hall needs me most?" autocomplete="off"><button class="btn pri" type="submit">Ask</button></form>
-        <div class="chips-row">${["Brief me on the building", "Which hall needs me most?", "Where are we short staffed?", "What's our survey risk?"].map(s => `<button class="chip" data-act="cpchip" data-q="${esc(s)}">${esc(s)}</button>`).join("")}</div></section>
-    </div>
-    <section class="panel"><div class="panel-h"><h2>Hall by hall</h2><div class="r faint tiny">Live from the chart</div></div><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Hall</th><th>Census</th><th>Emergency</th><th>Urgent</th><th>Doses documented</th><th>Late doses</th><th>Overdue tasks</th><th>Nurses</th><th></th></tr></thead><tbody>${L.hs.map(x => `<tr><td>${gemDot(x.h)}<b>${esc(x.h.name)}</b><div class="faint tiny">${esc(x.h.unit || "")}</div></td><td>${x.census}</td><td class="${x.crit ? "t-emerg" : ""}">${x.crit}</td><td class="${x.urg ? "t-urg" : ""}">${x.urg}</td><td>${x.due ? Math.round(x.doc / x.due * 100) + "%" : "—"} <span class="faint tiny">${x.doc}/${x.due}</span></td><td class="${x.late ? "t-urg" : ""}">${x.late}</td><td>${x.tasksOver}</td><td class="small">${esc(x.nurse.join(", ") || "—")}</td><td><a class="btn sm" href="#hall-${x.h.id}">Open</a></td></tr>`).join("")}</tbody></table></div></section>
-    <div class="grid g2">${(() => { const rh = residents().map(r => ({ r, ...rehospRisk(r) })).filter(x => x.tier >= 2).sort((a, b) => b.s - a.s).slice(0, 5); const fr = residents().map(r => ({ r, ...fallRisk(r) })).filter(x => x.tier >= 2).sort((a, b) => b.s - a.s).slice(0, 5); const inf = infectionLine();
-      return panel("Predicted risk", `<ul class="list">${rh.map(x => `<li><span class="sevdot t${x.tier}"></span><div class="grow small"><b>${esc(rname(x.r))}</b> · ${esc(hallName(x.r.hall))}<div class="faint">Rehospitalization: ${esc(x.f.slice(0, 3).join(", "))}</div></div></li>`).join("")}${fr.slice(0, 3).map(x => `<li><span class="sevdot t${x.tier}"></span><div class="grow small"><b>${esc(rname(x.r))}</b> · ${esc(hallName(x.r.hall))}<div class="faint">Falls: ${esc(x.f.slice(0, 3).join(", "))}</div></div></li>`).join("")}${inf.clusters.map(c => `<li><span class="sevdot t3"></span><div class="grow small"><b>Possible infection cluster</b> · ${esc(hallName(c.hall))}<div class="faint">${c.n} residents, ${esc(c.site.toLowerCase())}</div></div></li>`).join("")}</ul>`, `<a class="btn sm" href="#insights">All insights</a><a class="btn sm pri" href="#standup">Morning Meeting</a>`); })()}</div>
+  const L = leaderModel(), now = Date.now(), since = now - DAY, today = todayKey();
+  const crit = L.hs.reduce((s, h) => s + h.crit, 0), census = L.hs.reduce((s, h) => s + h.census, 0), cap = halls().reduce((s, h) => s + (h.capacity || 0), 0);
+  const all = residents();
+  // 1. facility at a glance
+  const admitsToday = all.filter(r => r.admit === today), admits7 = all.filter(r => r.admit && dayN(r.admit) >= 0 && dayN(r.admit) <= 7);
+  const dcPlanned = all.filter(r => r.therapy && r.therapy.target && r.therapy.target >= today && r.therapy.target <= todayKey(now + 14 * DAY)).sort((a, b) => a.therapy.target.localeCompare(b.therapy.target));
+  const returns = all.filter(r => r.hospital && now - r.hospital.returned < 3 * DAY).sort((a, b) => b.hospital.returned - a.hospital.returned);
+  const shiftsToday = shiftsAll().filter(s => s.date === today && s.status !== "Filled"), callOffs = shiftsToday.filter(s => /call.?off/i.test((s.note || "") + " " + (s.reason || "")));
+  // 2. clinical exceptions
+  const coc = [...new Set(L.alerts.map(a => a.rid))].map(id => ({ r: S.res[id], a: alertsFor(S.res[id])[0] })).filter(x => x.r && x.a);
+  const unanswered = L.alerts.filter(a => a.tier >= 3 && !S.events.some(e => e.rid === a.rid && (e.type === "notify" || e.type === "note") && e.ts >= a.ts));
+  const falls = L.inc24.filter(e => e.data && e.data.kind === "Fall");
+  let wl = []; try { wl = woundList(); } catch {} const woundsBad = wl.filter(w => w.status === "Worsening" || w.status === "New");
+  let inf = { list: [], clusters: [] }; try { inf = infectionLine(); } catch {}
+  const transfers = L.inc24.filter(e => /hospital|emergency department|\bER\b|911|EMS/i.test(JSON.stringify(e.data || {})));
+  // 3. follow-through by hall
+  const tAll = tasksList(), mar24 = Object.values(S.mar).filter(x => x.ts > since && ["Refused", "Held", "Not available", "Omitted"].includes(x.status));
+  const unverified = all.flatMap(r => (r.orders || []).filter(o => !o.verified).map(o => ({ r, o }))); let prn = []; try { prn = prnPending(); } catch {}
+  const ft = L.hs.map(x => ({ ...x, review: tAll.filter(t => t.hall === x.h.id && taskNeedsReview(t)).length, notGiven: mar24.filter(m => (S.res[m.rid] || {}).hall === x.h.id).length, orders: unverified.filter(u => u.r.hall === x.h.id).length, prn: prn.filter(m => (S.res[m.rid] || {}).hall === x.h.id).length }));
+  const sum = k => ft.reduce((n, x) => n + x[k], 0);
+  // 4. compliance due
+  let udas = []; try { udas = halls().flatMap(h => udaList(h.id)); } catch {} const udaOver = udas.filter(x => x.st === "overdue"), udaToday = udas.filter(x => x.st === "today");
+  const mds = all.flatMap(r => mdsSchedule(r).slice(0, 1).map(m => ({ r, m }))).filter(x => x.m.ard <= now + 14 * DAY).sort((a, b) => a.m.ard - b.m.ard), mdsLate = mds.filter(x => x.m.ard < now);
+  const highRisk = L.findings.filter(f => f.sev === 3), qa = qapiAll(), qaAttn = qa.filter(q => q.status !== "On track" || (q.review && q.review <= todayKey(now + 7 * DAY)));
+  // 5. people
+  const deskOpen = L.desk, unreadN = (() => { try { return msgUnreadTotal(); } catch { return 0; } })();
+  const tr = (() => { const exp = [], soon = []; staffList().filter(x => x.role !== "Administrator").forEach(st => COURSES.forEach(c => { if (!(c[3].includes("All") || c[3].includes(roleGroup(st.role)))) return; const rec = trainRec(st.id, c[0]); if (!trainValid(rec)) exp.push({ st, c }); else if (now - rec.ts > 335 * DAY) soon.push({ st, c }); })); return { exp, soon, people: new Set(exp.map(x => x.st.id)).size }; })();
+  // 6. morning meeting
+  let su = null; try { su = standupData(); } catch {}
+
+  const n = (v, tone) => `<b class="${v && tone ? tone : ""}">${v}</b>`;
+  const who = (rs, max = 3) => rs.slice(0, max).map(r => `<a href="#r-${r.id}">${esc(rname(r))}</a> <span class="faint">${esc(rloc(r))}</span>`).join(", ") + (rs.length > max ? ` <span class="faint">+${rs.length - max} more</span>` : "");
+  const kpi = (l, v, sub, t = 0, href = "") => `<a class="stat ${t ? "s" + t : ""}" href="${href || "#dashboard"}"><span class="label">${l}</span><span class="v">${v}</span>${sub ? `<span class="faint tiny">${sub}</span>` : ""}</a>`;
+  const row = (count, tone, title, detail, href, btn) => `<li><span class="lead-n ${count ? tone : "zero"}">${count}</span><div class="grow"><div><b>${title}</b></div><div class="small muted">${detail}</div></div>${href ? `<a class="btn sm" href="${href}">${btn || "Open"}</a>` : ""}</li>`;
+  const cnt = (v, tone, hall, st) => v ? `<button class="lead-link ${tone}" data-act="tasklist" data-hall="${hall}" data-st="${st}" title="Open this hall's list">${v}</button>` : `<span class="faint">0</span>`;
+  const go = (href, icon, label, badge, tone) => `<a class="lead-go" href="${href}">${icon}<span>${label}</span>${badge ? `<i class="${tone || ""}">${badge}</i>` : ""}</a>`;
+  const goBtn = (icon, label, badge, tone) => `<button class="lead-go" data-act="tasklist" data-hall="all" data-st="review">${icon}<span>${label}</span>${badge ? `<i class="${tone || ""}">${badge}</i>` : ""}</button>`;
+  const status = crit ? "attn" : unanswered.length || deskOpen.length || shiftsToday.length ? "slight" : "ok";
+
+  return `<div class="page myshift leader">${roleHero(S.session.role === "DON" ? "Director of Nursing" : "Assistant Director of Nursing", "facility view", `<div class="ms-status s-${status}"><div><div class="ms-pill">${crit ? `${crit} resident${crit > 1 ? "s" : ""} in an emergency range` : status === "slight" ? "Items need a leadership decision" : "Building is steady"}</div><div class="small faint" style="margin-top:6px">${census} residents · ${halls().length} halls · ${esc(shiftNow().name)} shift</div></div></div>`)}
+    ${demoBanner()}
+    <nav class="lead-gos" aria-label="Leadership shortcuts">${go("#standup", I.list, "Morning Meeting", "", "")}${goBtn(I.check, "Nurse review", sum("review"), "warn")}${go("#incidents", I.alert, "Incidents", L.inc24.length, "warn")}${go("#shifts", I.grid, "Staffing", L.unfilled.length, "warn")}${go("#survey", I.clip, "Survey Ready", highRisk.length, "bad")}</nav>
+
+    <section class="panel"><div class="panel-h"><h2>1 · Facility at a glance</h2><div class="r faint tiny">Today, ${new Date().toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}</div></div>
+      <div class="panel-b"><div class="stats">${kpi("Census", census, cap ? `of ${cap} beds · ${cap - census} open` : "", 0, "#dashboard")}${kpi("Admissions today", admitsToday.length, `${admits7.length} in the last 7 days`, 0, "#admit")}${kpi("Planned discharges", dcPlanned.length, "next 14 days, from therapy targets", 0, "#insights")}${kpi("Back from hospital", returns.length, "last 72 hours", returns.length ? 1 : 0, returns[0] ? "#r-" + returns[0].id : "")}${kpi("Open shifts today", shiftsToday.length, `${callOffs.length} call-off${callOffs.length === 1 ? "" : "s"} · ${L.unfilled.length} open in 48 h`, shiftsToday.length ? 2 : L.unfilled.length ? 1 : 0, "#shifts")}${kpi("Pickup requests", L.toApprove.length, "waiting for approval", L.toApprove.length ? 1 : 0, "#shifts")}</div>
+      <div class="lead-halls">${L.hs.map(x => `<a class="lead-hall" href="#hall-${x.h.id}" style="--c:${esc(x.h.color || "#42658c")}"><span class="faint tiny">${esc(x.h.unit || "")}</span><b>${esc(x.h.name)}</b><span class="v">${x.census}<small> / ${x.h.capacity || x.census}</small></span><span class="small ${x.crit ? "t-emerg" : x.urg ? "t-urg" : "faint"}">${x.crit ? x.crit + " emergency" : x.urg ? x.urg + " need review" : "No urgent alerts"}</span><span class="tiny faint">${esc(x.nurse.join(", ") || "No nurse assigned")}</span></a>`).join("")}</div>
+      ${returns.length || dcPlanned.length ? `<div class="small muted" style="margin-top:10px">${returns.length ? `<b>Back from hospital:</b> ${returns.map(r => `<a href="#r-${r.id}">${esc(rname(r))}</a> (${esc(r.hospital.reason)})`).join(", ")}. ` : ""}${dcPlanned.length ? `<b>Next planned discharges:</b> ${dcPlanned.slice(0, 4).map(r => `<a href="#r-${r.id}">${esc(rname(r))}</a> ${esc(r.therapy.target.slice(5))}`).join(", ")}${dcPlanned.length > 4 ? ` +${dcPlanned.length - 4} more` : ""}.` : ""}</div>` : ""}</div></section>
+
+    <section class="panel"><div class="panel-h"><h2>2 · Clinical exceptions</h2><div class="r faint tiny">Last 24 hours and live alerts</div></div>
+      <ul class="list lead-list">
+        ${row(unanswered.length, "bad", "Emergency alerts with no response recorded", unanswered.length ? who([...new Set(unanswered.map(a => a.rid))].map(id => S.res[id])) + " · no provider notification or note since the alert" : "Every emergency alert has a notification or note after it.", "#monitor", "Alerts")}
+        ${row(coc.length, crit ? "bad" : "warn", "Changes in condition", coc.length ? coc.slice(0, 3).map(x => `<a href="#r-${x.r.id}">${esc(rname(x.r))}</a> <span class="faint">${esc(x.a.label)}</span>`).join(", ") + (coc.length > 3 ? ` <span class="faint">+${coc.length - 3} more</span>` : "") : "No residents outside their alert ranges.", "#monitor", "Review")}
+        ${row(L.inc24.length, "warn", "Falls and incidents", L.inc24.length ? `${falls.length} fall${falls.length === 1 ? "" : "s"} · ` + L.inc24.slice(0, 3).map(e => `${esc((e.data && e.data.kind) || "Incident")}: <a href="#r-${e.rid}">${esc(rname(S.res[e.rid]))}</a>`).join(", ") : "No incident reports in the last 24 hours.", "#incidents", "Incidents")}
+        ${row(woundsBad.length, "warn", "New or worsening wounds", woundsBad.length ? woundsBad.slice(0, 3).map(w => `<a href="#r-${w.r.id}">${esc(rname(w.r))}</a> <span class="faint">${esc(w.site.toLowerCase())}${w.status === "Worsening" ? `, ${w.chg > 0 ? "+" : ""}${w.chg}% area` : ", no measurement yet"}</span>`).join(", ") + (woundsBad.length > 3 ? ` <span class="faint">+${woundsBad.length - 3} more</span>` : "") : `${wl.length} wound${wl.length === 1 ? "" : "s"} tracked; none new or worsening.`, "#wounds", "Wound care")}
+        ${row(inf.list.length, inf.clusters.length ? "bad" : "warn", "Infection watch", inf.list.length ? `${inf.clusters.length ? inf.clusters.map(c => `<b class="t-urg">Possible cluster on ${esc(hallName(c.hall))}: ${c.n} residents, ${esc(c.site.toLowerCase())}</b>`).join(" · ") + " · " : ""}${who(inf.list.map(x => x.r))}` : "No residents on the infection line list.", "#insights", "Line list")}
+        ${row(transfers.length + returns.length, "warn", "Hospital transfers and returns", transfers.length || returns.length ? `${transfers.length} sent out in the last 24 hours · ${returns.length} back in the last 72 hours${returns.length ? ": " + who(returns) : ""}` : "No transfers out or returns.", returns[0] ? "#r-" + returns[0].id : "#incidents", "Open")}
+      </ul></section>
+
+    <section class="panel"><div class="panel-h"><h2>3 · Follow-through by hall</h2><div class="r faint tiny">Select a number to open that hall's list</div></div>
+      <div style="overflow-x:auto"><table class="tbl lead-tbl"><thead><tr><th>Hall</th><th>Overdue tasks</th><th>Waiting for nurse review</th><th>Late doses</th><th>Not given, 24 h</th><th>Orders to verify</th><th>PRN follow-up due</th><th></th></tr></thead><tbody>
+        ${ft.map(x => `<tr><td>${gemDot(x.h)}<b>${esc(x.h.name)}</b></td><td>${cnt(x.tasksOver, "warn", x.h.id, "overdue")}</td><td>${cnt(x.review, "warn", x.h.id, "review")}</td><td>${x.late ? `<a class="lead-link bad" href="#hall-${x.h.id}">${x.late}</a>` : `<span class="faint">0</span>`}</td><td>${x.notGiven ? `<a class="lead-link" href="#hall-${x.h.id}">${x.notGiven}</a>` : `<span class="faint">0</span>`}</td><td>${x.orders ? `<a class="lead-link" href="#hall-${x.h.id}">${x.orders}</a>` : `<span class="faint">0</span>`}</td><td>${x.prn ? `<a class="lead-link" href="#hall-${x.h.id}">${x.prn}</a>` : `<span class="faint">0</span>`}</td><td><a class="btn sm" href="#hall-${x.h.id}">Open hall</a></td></tr>`).join("")}
+        <tr class="lead-total"><td><b>All halls</b></td><td>${cnt(sum("tasksOver"), "warn", "all", "overdue")}</td><td>${cnt(sum("review"), "warn", "all", "review")}</td><td>${n(sum("late"), "t-urg")}</td><td>${n(sum("notGiven"))}</td><td>${n(sum("orders"))}</td><td>${n(sum("prn"))}</td><td></td></tr>
+      </tbody></table></div>
+      <div class="panel-b faint tiny">Late doses are past their window and not documented. "Not given" counts doses documented as refused, held, not available or omitted. Notes are signed when they are saved, so unsigned notes are not tracked here.</div></section>
+
     <div class="grid g2">
-      ${panel("Team pulse", `<div class="panel-b stack small"><div class="row-between"><span>Announcement acknowledgment</span><b>${L.ackRate}%</b></div><div class="bar"><i style="width:${L.ackRate}%"></i></div><div class="row-between"><span>Training compliance</span><b>${L.qm.trainingPct}%</b></div><div class="bar"><i style="width:${L.qm.trainingPct}%"></i></div><div class="row-between"><span>Open desk requests</span><b>${L.desk.length}</b></div><div class="row-between"><span>Kudos this week</span><b>${kudosAll().filter(k => Date.now() - k.ts < 7 * DAY).length}</b></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px"><button class="btn sm pri" data-act="postnew">${I.plus} Announcement</button><button class="btn sm" data-act="shnew">${I.plus} Post open shift</button><a class="btn sm" href="#training">Team training</a></div></div>`)}
-      ${panel("Quality projects", `<ul class="list">${qapiAll().map(q => `<li><div class="grow small"><b>${esc(q.title)}</b><div class="faint">${esc(q.owner)} · review ${fmtD(q.review)}</div></div><span class="chip ${q.status === "On track" ? "ok" : "attn"}">${esc(q.status)}</span></li>`).join("") || `<li class="muted small">No projects yet.</li>`}</ul>`, `<a class="btn sm" href="#quality">Open QAPI</a>`)}
+      <section class="panel"><div class="panel-h"><h2>4 · Compliance due</h2></div><ul class="list lead-list">
+        ${row(udaOver.length, "bad", "Assessments overdue", `${udaToday.length} more due today${udaOver.length ? " · " + who([...new Set(udaOver.map(x => x.r.id))].map(id => S.res[id]), 2) : ""}`, "#udas", "Assessments")}
+        ${row(mds.length, mdsLate.length ? "bad" : "warn", "MDS assessments due in 14 days", mds.length ? `${mdsLate.length} past the reference date · next: ${mds.slice(0, 2).map(x => `<a href="#r-${x.r.id}">${esc(rname(x.r))}</a> <span class="faint">${esc(x.m.type)}, ${esc(new Date(x.m.ard).toLocaleDateString([], { month: "short", day: "numeric" }))}</span>`).join(", ")}. Review the care plan with each.` : "Nothing due in the next 14 days.", "#mds", "MDS")}
+        ${row(highRisk.length, "bad", "Survey-readiness risks", `${L.findings.length} open finding${L.findings.length === 1 ? "" : "s"} in total${highRisk[0] ? " · " + esc((highRisk[0].title || highRisk[0].text || highRisk[0].tag || "").slice(0, 70)) : ""}`, "#survey", "Survey Ready")}
+        ${row(qaAttn.length, "warn", "Quality projects needing attention", qa.length ? qa.slice(0, 3).map(q => `${esc(q.title)} <span class="faint">(${esc(q.status)}${q.review ? ", review " + esc(q.review.slice(5)) : ""})</span>`).join(" · ") : "No quality projects yet.", "#quality", "QAPI")}
+      </ul></section>
+      <section class="panel"><div class="panel-h"><h2>5 · People</h2></div><ul class="list lead-list">
+        ${row(deskOpen.length, L.deskHigh.length ? "bad" : "warn", "Questions on the DON & ADON Desk", deskOpen.length ? `${L.deskHigh.length} high priority · “${esc((deskOpen[0].text || "").slice(0, 70))}${(deskOpen[0].text || "").length > 70 ? "…" : ""}”` : "No open questions from staff.", "#desk", "Respond")}
+        ${row(unreadN, "warn", "Unread messages and announcements", `Staff have acknowledged ${L.ackRate}% of announcements that need it.`, "#messages", "Messages")}
+        ${row(tr.people, "bad", "Staff with required training expired", `${tr.exp.length} course${tr.exp.length === 1 ? "" : "s"} expired or never completed · ${tr.soon.length} more expire within 30 days · ${L.qm.trainingPct}% compliant overall`, "#training", "Training")}
+        ${row(L.toApprove.length, "warn", "Shift pickup requests to approve", `${L.unfilled.length} shift${L.unfilled.length === 1 ? "" : "s"} still open in the next 48 hours`, "#shifts", "Staffing")}
+      </ul></section>
+    </div>
+
+    <div class="grid g2">
+      <section class="panel"><div class="panel-h"><h2>6 · Morning meeting</h2><div class="r"><a class="btn sm pri" href="#standup">Open the stand-up report</a></div></div>
+        <div class="panel-b"><p class="small muted" style="margin:0 0 10px">The report is built from the chart and is ready to open, print or read out.</p>${su ? `<div class="chips-row">${[[su.inc.length, "incidents, 24 h"], [su.coc.length, "changes in condition"], [su.admits.length, "new admissions"], [su.newOrders.length, "orders to verify"], [su.refused.length, "doses refused or held"], [su.wounds.length, "worsening wounds"]].map(([v, l]) => `<span class="chip">${v} ${l}</span>`).join("")}</div>` : ""}</div></section>
+      <section class="panel copilot"><div class="panel-h"><h2 class="cp-h">${I.spark} Leadership co-pilot</h2><div class="r"><button class="btn sm ${vprefs().on ? "on" : ""}" data-act="voicetoggle">${vprefs().on ? "🔊 Voice on" : "🔇 Voice off"}</button></div></div><div class="convo">${MS.convo.some(c => c.who !== "ai") ? MS.convo.slice(-4).map(c => `<div class="msg ${c.who}"><div>${esc(c.text)}</div><time>${fmtT(c.ts)}</time></div>`).join("") : `<div class="msg ai"><div>${esc(leaderBriefing(L))}</div><time>${fmtT(now)}</time></div>`}</div>
+        <form class="ask-row" data-form="copilot"><button type="button" class="mic ${MS.listening ? "rec" : ""}" data-act="copilotmic" aria-label="Talk to your co-pilot">${I.mic}</button><input id="cp-q" placeholder="Ask: which hall needs me most?" autocomplete="off"><button class="btn pri" type="submit">Ask</button></form>
+        <div class="chips-row">${["Brief me on the building", "Which hall needs me most?", "Where are we short staffed?", "What's our survey risk?"].map(q => `<button class="chip" data-act="cpchip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div></section>
     </div></div>`;
 }
 
@@ -1991,7 +2058,7 @@ function resOverview(r) {
   const L = latestV(r); const tk = tasksList().filter(t => t.rid === r.id);
   const kv = (k, v) => `<div><span class="label">${esc(k)}</span><b>${v}</b></div>`;
   const risks = (() => { try { return complianceFindings().filter(f => f.rid === r.id); } catch { return []; } })();
-  return `${r.hospital ? `<div class="ai-box" style="border-color:var(--warn);background:var(--warn-soft)"><b>Returned from hospital ${fmtDT(r.hospital.returned)}</b><div class="small">${esc(r.hospital.reason)} · ${esc(r.hospital.from)}</div><div class="small"><b>What changed:</b> ${esc(r.hospital.changes)}</div><div class="faint small">${esc(r.hospital.followUp)}</div></div>` : ""}${risks.length ? panel(`Survey risks <span class="tag warn">${risks.length}</span>`, listOr(risks.map(f => findingRow(f, false)), ""), `<a class="btn sm ghost" href="#survey">Survey Ready</a>`) : ""}<div><div class="label" style="margin:0 2px 8px">Last 7 days</div>${trendCharts(r)}</div><div class="grid g2">
+  return `${r.hospital ? `<div class="ai-box" style="border-color:var(--attn);background:var(--attn-soft)"><b>Returned from hospital ${fmtDT(r.hospital.returned)}</b><div class="small">${esc(r.hospital.reason)} · ${esc(r.hospital.from)}</div><div class="small"><b>What changed:</b> ${esc(r.hospital.changes)}</div><div class="faint small">${esc(r.hospital.followUp)}</div></div>` : ""}${risks.length ? panel(`Survey risks <span class="tag warn">${risks.length}</span>`, listOr(risks.map(f => findingRow(f, false)), ""), `<a class="btn sm ghost" href="#survey">Survey Ready</a>`) : ""}<div><div class="label" style="margin:0 2px 8px">Last 7 days</div>${trendCharts(r)}</div><div class="grid g2">
     ${panel("Clinical summary", `<div class="panel-b"><div class="kv">
       ${kv("Diagnoses", (r.dx || []).map(esc).join("<br>"))}${kv("Diet", esc(r.diet))}${kv("Mobility", esc(r.mobility))}${kv("Cognition", esc(r.cognition))}
       ${kv("Behavior", esc(r.behavior))}${kv("Baseline LOC", esc((r.baseline || {}).loc || "—"))}</div>
@@ -3584,6 +3651,7 @@ const ACT = {
   incident: el => incidentModal(el.dataset.rid, el.dataset.kind),
   newtask: el => newTaskModal(el.dataset.rid),
   complete: el => { const t = S.tasks[el.dataset.id]; if (t) completeModal(t); },
+  tasklist: el => { S.filters.taskHall = el.dataset.hall || "all"; S.filters.taskStatus = el.dataset.st || "open"; if (location.hash !== "#tasks") location.hash = "tasks"; else render(); },
   taskmore: el => { const t = S.tasks[el.dataset.id]; if (t && canTask(t)) taskMoreModal(t); },
   taskreview: el => { const t = S.tasks[el.dataset.id]; if (t && canReviewTasks()) taskReviewModal(t); },
   prn: el => prnModal(el.dataset.rid),

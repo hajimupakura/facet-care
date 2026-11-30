@@ -81,6 +81,17 @@ async function legacySmoke(b) {
   const beds = await p.evaluate(() => [...document.querySelectorAll("#ad-bed option")].map(o => o.textContent));
   check("admissions offers only the open bed", beds.length === 1 && /25-B$/.test(beds[0] || ""), beds.join(","));
 
+  console.log("DON landing page");
+  await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(900);
+  const home = await p.locator(".page").first().innerText(), rail = await p.locator("nav.rail").innerText();
+  check("DON lands on the leadership page with all six sections", ["Facility at a glance", "Clinical exceptions", "Follow-through by hall", "Compliance due", "People", "Morning meeting"].every(x => home.toLowerCase().includes(x.toLowerCase())));
+  check("leadership shortcuts replace the nurse buttons", (await p.locator(".lead-go").count()) === 5 && !/Plan & start med pass|Record vitals/i.test(home));
+  check("med-pass tools sit under 'Covering the floor'", /covering the floor[\s\S]*eMAR & Med Pass/i.test(rail) && !/Facility overview/i.test(rail));
+  await p.locator(".lead-tbl [data-act=tasklist][data-st=overdue]").first().click(); await p.waitForTimeout(700);
+  check("an overdue count opens that hall's overdue list", /#tasks$/.test(p.url()) && (await p.locator("[data-act=filt][data-v=overdue][aria-pressed=true]").count()) === 1);
+  await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(500); await p.locator(".lead-go[data-act=tasklist]").click(); await p.waitForTimeout(600);
+  check("Nurse review shortcut opens the review list", (await p.locator("[data-act=filt][data-v=review][aria-pressed=true]").count()) === 1);
+
   console.log("Reloading the demo facility");
   await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(600);
   const n0 = db.writes; await p.locator("[data-act=menu]").click(); await p.waitForTimeout(200); await p.locator("[data-act=refreshdemo]").first().click(); await p.waitForFunction(() => /refreshed/i.test(document.body.innerText), null, { timeout: 180000 }).catch(() => {}); await p.waitForTimeout(1500);
@@ -122,6 +133,7 @@ async function legacySmoke(b) {
   check("Administrator can update contacts", (await tryDb("residents/" + rid, "update", { contacts: base.contacts })) === "saved");
   check("nobody can rewrite the audit trail", (await p.evaluate(async () => { const d = await window.claude.use("db"); const s = await d.collection("audit").limit(1).get(); if (!s.size) return "none"; try { await d.doc("audit/" + s.docs[0].id).update({ action: "edited" }); return "saved"; } catch (e) { return e.code; } })) === "not_granted");
   await switchTo("therapy"); for (const r of ["dashboard", "messages"]) { await p.goto(BASE + "/app#" + r); await p.waitForTimeout(600); check("Therapy #" + r, (await h1()).length > 1); }
+  await switchTo("adon"); await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(800); check("ADON gets the same leadership page", /Facility at a glance/i.test(await p.locator(".page").first().innerText()));
   await switchTo("rn"); await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(800); check("RN home", (await h1()).length > 1, await h1());
 
   console.log("Task engine");
