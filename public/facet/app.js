@@ -882,7 +882,9 @@ function myShiftView() {
   const rv = shiftReview(m), endSoon = m.sh.end - now < 90 * MIN;
   const convo = MS.convo.slice(-6).map(c => `<div class="msg ${c.who}"><div>${esc(c.text)}</div><time>${fmtT(c.ts)}</time></div>`).join("") || `<div class="msg ai"><div>${esc(briefingText(m))}</div><time>${fmtT(now)}</time></div>`;
   const listening = MS.listening;
-  return `<div class="page myshift">${shiftStartCard()}${concernBar()}${lpnPanel(m)}
+  // The LPN home page is the signature layout alone; the earlier tools stay reachable at #shifttools.
+  if (roleKind() === "lpn" && S.view !== "shifttools") return `<div class="page myshift">${shiftStartCard()}${concernBar()}${lpnPanel(m)}<p class="sg-more"><a class="btn" href="#shifttools">More shift tools</a> <span class="faint small">On-track check, handoff acknowledgement, alerts and reminders, reference hub and the end-of-shift review.</span></p></div>`;
+  return `<div class="page myshift">${S.view === "shifttools" ? `<p><a class="btn sm" href="#myshift">← Back to My Shift</a></p>` : ""}${shiftStartCard()}${concernBar()}
   <section class="ms-hero">
     <div class="ms-greet">
       <div class="faint small">${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })} · ${esc(m.sh.name)} shift ${fmtT(m.sh.start)}–${fmtT(m.sh.end)}</div>
@@ -2500,7 +2502,7 @@ function view() {
   if (v === "copilot") return copilotView();
   if (v === "safeguards") return safeguardsView();
   if (v === "scenarios") return scenariosView();
-  if (v === "myshift") return myShiftView();
+  if (v === "myshift" || v === "shifttools") return myShiftView();
   if (v === "messages") return messagesView();
   if (v === "insights") return insightsView();
   if (v === "admit") return admitView();
@@ -2942,7 +2944,7 @@ function lpnPanel(m) {
   const ends = m.items.filter(x => x.kind === "end"), endDone = ends.filter(x => x.done >= 1).length;
   const quick = [["medpass", "Med Pass", I.pill], ["tasks", "Treatments", I.list], ["docs", "Charting", I.doc], ["hall-" + hall, "Residents", I.hall], ["schedule", "Schedule", I.sheet], ["handoff", "Handoff", I.swap]].filter(x => navAllowed(x[0]));
   return `<section class="sg" id="lpn-panel">
-    <header class="sg-top"><div><h2>${greetWord()}, ${esc(firstName())}</h2><p>Here is what your shift needs, read from the records.</p></div>
+    <header class="sg-top"><div><h1>${greetWord()}, ${esc(firstName())}</h1><p>Here is what your shift needs, read from the records.</p></div>
       <div class="sg-where"><b>${gemDot(halls().find(h => h.id === hall) || {})}${esc(hallName(hall))}</b><span><span class="mono">${fmtT(sh.start)}–${fmtT(sh.end)}</span> · ${m.rs.length} residents</span></div>
       <div class="seg" role="group" aria-label="Hall">${halls().map(h => `<button aria-pressed="${h.id === hall}" data-act="myhall" data-hall="${esc(h.id)}">${esc(h.name.replace(" Hall", ""))}</button>`).join("")}</div></header>
     <div class="sg-stats">${stat(flagged.length, "Clinical flags", "Require review", `href="#monitor"`, "hot")}${stat(late.length, "Overdue tasks", "Past due", tl("overdue"), "hot")}${stat(prn.length, "PRN follow-ups", "Reassessment pending", `href="#medpass"`, "warn")}${stat(exceptions.length, "Exceptions", "Review needed", tl("review"), "warn")}${stat(soon.length, "Due in 60 minutes", "Upcoming care", tl("open"), "")}</div>

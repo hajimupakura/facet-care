@@ -760,7 +760,7 @@ i.fp-key.fp-emerg{background:var(--emerg)}i.fp-key.fp-urgent{background:var(--ur
 .xp-pass{border-top-color:#172b49}
 .face.md{width:64px;height:70px;font-size:1.1rem}
 .sg{display:flex;flex-direction:column;gap:14px}
-.sg-top{display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);padding:16px 20px}.sg-top>div:first-child{flex:1;min-width:220px}.sg-top h2{font-family:var(--f-display);font-size:1.7rem;margin:0;font-weight:500}.sg-top p{margin:2px 0 0;color:var(--ink-2)}
+.sg-top{display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);padding:16px 20px}.sg-top>div:first-child{flex:1;min-width:220px}.sg-top h1{font-family:var(--f-display);font-size:1.7rem;margin:0;font-weight:500}.sg-top p{margin:2px 0 0;color:var(--ink-2)}
 .sg-where{display:flex;flex-direction:column;border-left:1px solid var(--line);padding-left:20px}.sg-where b{font-family:var(--f-display);font-size:1.15rem;font-weight:600}.sg-where span{color:var(--ink-2);font-size:.9rem}
 .sg-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
 .sg-stat{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-left:4px solid #42658c;padding:12px 14px;text-decoration:none;color:var(--ink)}.sg-stat:hover{border-color:var(--accent)}.sg-stat strong{font-family:var(--f-display);font-size:1.9rem;line-height:1;min-width:34px;font-weight:600}.sg-stat div{flex:1;display:flex;flex-direction:column}.sg-stat small{color:var(--ink-3);font-size:.78rem}.sg-stat>span{color:var(--ink-3);font-size:1.2rem}
@@ -776,6 +776,7 @@ i.fp-key.fp-emerg{background:var(--emerg)}i.fp-key.fp-urgent{background:var(--ur
 .sg-plan time{font-family:var(--f-mono);font-size:.8rem;color:var(--ink-2);padding-top:2px}.sg-plan a{text-decoration:none;color:var(--ink);display:flex;flex-direction:column}.sg-plan a:hover b{text-decoration:underline}.sg-plan b{font-size:.9rem}.sg-plan small{color:var(--ink-3);font-size:.78rem}.sg-plan li.done b{color:var(--ink-3)}
 .sg-checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:.88rem}.sg-checks li{display:flex;gap:10px;align-items:flex-start}.sg-checks li>span{width:18px;height:18px;border:1.5px solid var(--ink-3);flex:none;display:grid;place-items:center;font-size:.72rem;font-weight:700}.sg-checks li.done{color:var(--ink-3)}.sg-checks li.done>span{background:#42658c;border-color:#42658c;color:#fff}
 .sg-ask{display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:#172b49;color:#f5f2ed;padding:14px 18px}.sg-ask>div{display:flex;gap:12px;align-items:center}.sg-ask svg{width:26px;height:26px;color:#e4d4b9}.sg-ask b{display:block}.sg-ask small{color:#dfe6ee;font-size:.8rem}.sg-ask input{flex:1;min-width:200px;padding:10px 14px;border:0;font:inherit;min-height:42px;background:#fff;color:#172b49}.sg-ask .btn.pri{background:#e4d4b9;color:#172b49;border-color:#e4d4b9}
+.sg-more{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0}
 </style>
 
 <div id="app"><div class="loading">Loading Facet Care…</div></div>
@@ -1667,7 +1668,9 @@ function myShiftView() {
   const rv = shiftReview(m), endSoon = m.sh.end - now < 90 * MIN;
   const convo = MS.convo.slice(-6).map(c => `<div class="msg ${c.who}"><div>${esc(c.text)}</div><time>${fmtT(c.ts)}</time></div>`).join("") || `<div class="msg ai"><div>${esc(briefingText(m))}</div><time>${fmtT(now)}</time></div>`;
   const listening = MS.listening;
-  return `<div class="page myshift">${shiftStartCard()}${concernBar()}${lpnPanel(m)}
+  // The LPN home page is the signature layout alone; the earlier tools stay reachable at #shifttools.
+  if (roleKind() === "lpn" && S.view !== "shifttools") return `<div class="page myshift">${shiftStartCard()}${concernBar()}${lpnPanel(m)}<p class="sg-more"><a class="btn" href="#shifttools">More shift tools</a> <span class="faint small">On-track check, handoff acknowledgement, alerts and reminders, reference hub and the end-of-shift review.</span></p></div>`;
+  return `<div class="page myshift">${S.view === "shifttools" ? `<p><a class="btn sm" href="#myshift">← Back to My Shift</a></p>` : ""}${shiftStartCard()}${concernBar()}
   <section class="ms-hero">
     <div class="ms-greet">
       <div class="faint small">${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })} · ${esc(m.sh.name)} shift ${fmtT(m.sh.start)}–${fmtT(m.sh.end)}</div>
@@ -3285,7 +3288,7 @@ function view() {
   if (v === "copilot") return copilotView();
   if (v === "safeguards") return safeguardsView();
   if (v === "scenarios") return scenariosView();
-  if (v === "myshift") return myShiftView();
+  if (v === "myshift" || v === "shifttools") return myShiftView();
   if (v === "messages") return messagesView();
   if (v === "insights") return insightsView();
   if (v === "admit") return admitView();
@@ -3727,7 +3730,7 @@ function lpnPanel(m) {
   const ends = m.items.filter(x => x.kind === "end"), endDone = ends.filter(x => x.done >= 1).length;
   const quick = [["medpass", "Med Pass", I.pill], ["tasks", "Treatments", I.list], ["docs", "Charting", I.doc], ["hall-" + hall, "Residents", I.hall], ["schedule", "Schedule", I.sheet], ["handoff", "Handoff", I.swap]].filter(x => navAllowed(x[0]));
   return `<section class="sg" id="lpn-panel">
-    <header class="sg-top"><div><h2>${greetWord()}, ${esc(firstName())}</h2><p>Here is what your shift needs, read from the records.</p></div>
+    <header class="sg-top"><div><h1>${greetWord()}, ${esc(firstName())}</h1><p>Here is what your shift needs, read from the records.</p></div>
       <div class="sg-where"><b>${gemDot(halls().find(h => h.id === hall) || {})}${esc(hallName(hall))}</b><span><span class="mono">${fmtT(sh.start)}–${fmtT(sh.end)}</span> · ${m.rs.length} residents</span></div>
       <div class="seg" role="group" aria-label="Hall">${halls().map(h => `<button aria-pressed="${h.id === hall}" data-act="myhall" data-hall="${esc(h.id)}">${esc(h.name.replace(" Hall", ""))}</button>`).join("")}</div></header>
     <div class="sg-stats">${stat(flagged.length, "Clinical flags", "Require review", `href="#monitor"`, "hot")}${stat(late.length, "Overdue tasks", "Past due", tl("overdue"), "hot")}${stat(prn.length, "PRN follow-ups", "Reassessment pending", `href="#medpass"`, "warn")}${stat(exceptions.length, "Exceptions", "Review needed", tl("review"), "warn")}${stat(soon.length, "Due in 60 minutes", "Upcoming care", tl("open"), "")}</div>

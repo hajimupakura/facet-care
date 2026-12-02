@@ -310,6 +310,10 @@ async function legacySmoke(b) {
   check("a nurse cannot add an event to someone else's calendar", (await tryDb("calendar/x-other", "set", { sid: "rn", by: "x", date: "2026-12-02", start: "09:00", end: "10:00", kind: "meet", title: "Not mine" })) === "not_granted");
   await p.goto(BASE + "/app#myshift"); await p.waitForTimeout(900); const sgp = await p.evaluate(() => ({ stats: document.querySelectorAll("#lpn-panel .sg-stat").length, plan: document.querySelectorAll("#lpn-panel .sg-plan li").length, work: document.querySelectorAll("#lpn-panel .sg-work").length, checks: document.querySelectorAll("#lpn-panel .sg-checks input").length }));
   check("the LPN home page shows flags, workload and the shift plan from the records", sgp.stats === 5 && sgp.plan >= 2 && sgp.work >= 1 && sgp.checks === 0, JSON.stringify(sgp));
+  check("the LPN home page is the new layout only", (await p.locator(".page.myshift [data-act=msstatus]").count()) === 0 && (await p.locator(".page.myshift h1").count()) === 1);
+  await p.locator(".sg-more a").click(); await p.waitForTimeout(700);
+  check("the earlier shift tools stay reachable", /#shifttools$/.test(p.url()) && (await p.locator("[data-act=msstatus]").count()) >= 1 && (await p.locator("#lpn-panel").count()) === 0);
+  await p.goto(BASE + "/app#myshift"); await p.waitForTimeout(700);
   await p.fill("#sig-q", "What should I do next?"); await p.click(".sg-ask button[type=submit]"); await p.waitForTimeout(1500);
   check("a question from the home page opens Facet Copilot with an answer", (await h1()) === "Facet Copilot" && /What should I do next/.test(await p.locator(".page").innerText()), await h1());
   await switchTo("rn"); await p.goto(BASE + "/app#myshift"); await p.waitForTimeout(900); check("the RN does not get the LPN panel", (await p.locator("#lpn-panel").count()) === 0);
