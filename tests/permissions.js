@@ -1,5 +1,5 @@
 /**
- * A JavaScript mirror of the rules in supabase/migrations (0002 to 0006), used only by the in-browser fake database
+ * A JavaScript mirror of the rules in supabase/migrations (0002 to 0007), used only by the in-browser fake database
  * in the tests. The SQL is the real rule; supabase/tests/permissions.sql checks the SQL itself.
  */
 const has = (roles, ...list) => roles.some(r => list.includes(r));
@@ -18,6 +18,8 @@ exports.canRead = (me, col, data) => {
   if (col === "desk") return data.sid === me.sid || has(r, "DON", "ADON", "Administrator");
   if (col === "timeoff") return data.sid === me.sid || has(r, "DON", "ADON", "Administrator");     // 0004
   if (col === "msgs") return inDm(me, data);
+  if (col === "shiftstart") return data.sid === me.sid || has(r, "DON", "ADON");                    // 0007
+  if (col === "concerns") return has(r, "DON", "ADON", "RN", "LPN", "Med Tech", "CNA", "Clinical Staff");
   if (col === "goals") return data.sid === me.sid || has(r, "DON", "ADON");                         // 0006
   return true;
 };
@@ -38,6 +40,8 @@ exports.canInsert = (me, col, id, data) => {
   if (col === "msgs" && String(data.ch || "").startsWith("dm:")) return inDm(me, data) && data.sid === me.sid;
   if (col === "calendar" || col === "avail") return data.sid === me.sid || has(r, "DON", "ADON");      // 0006
   if (col === "goals") return data.sid === me.sid;
+  if (col === "shiftstart") return data.sid === me.sid;                                           // 0007
+  if (col === "concerns") return data.sid === me.sid && data.status === "New" && has(r, "DON", "ADON", "RN", "LPN", "Med Tech", "CNA", "Clinical Staff");
   if (col === "snapshots") return has(r, "DON", "ADON", "Administrator");
   return true;
 };
@@ -61,6 +65,8 @@ exports.updateRefusal = (me, col, id, oldData, newData) => {
     if (col === "msgs") return inDm(me, oldData) && inDm(me, newData);
     if (col === "calendar" || col === "avail" || col === "goals") return oldData.sid === me.sid && newData.sid === me.sid;
     if (col === "snapshots") return has(r, "DON", "ADON", "Administrator");
+    if (col === "shiftstart") return oldData.sid === me.sid && newData.sid === me.sid;
+    if (col === "concerns") return has(r, "DON", "ADON", "RN", "LPN");
     return true;
   })();
   if (!row) return "row";

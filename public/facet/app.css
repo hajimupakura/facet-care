@@ -709,6 +709,10 @@ i.fp-key.fp-emerg{background:var(--emerg)}i.fp-key.fp-urgent{background:var(--ur
 .pstep span{width:28px;height:28px;display:grid;place-items:center;border:2px solid var(--line);background:var(--surface);font-size:.78rem;font-weight:700;color:var(--ink-3)}.pstep.done span{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.pstep.now span{border-color:#a18a65;color:#7a6542;box-shadow:0 0 0 4px rgba(161,138,101,.2)}.pstep small{color:var(--ink-3);font-size:.7rem}
 .arrive{display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#172b49;color:#fff;padding:20px 22px;margin-bottom:14px}.arrive h2{margin:4px 0;font-size:1.25rem;color:#fff}.arrive-k{font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:#e4d4b9;font-weight:700}.arrive-s{color:rgba(255,255,255,.72);font-size:.9rem}.arrive-a{display:flex;gap:8px;flex-wrap:wrap}
 .tr-steps .grow{flex:1}
+/* phase 1 frontline */
+.shift-start{border-top:3px solid #a18a65;margin-bottom:14px}.shift-begun{display:flex;gap:8px;align-items:center;margin-bottom:10px}.concerns{margin-bottom:14px}.concerns .list li{flex-wrap:wrap;gap:8px}.concerns .list li .grow{flex:1 1 300px}
+.pass-resume{margin-bottom:12px}.pass-resume .btn{margin-left:6px}
+.scn{list-style:none;margin:0;padding:0;counter-reset:scn}.scn li{display:flex;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}.scn li .grow{flex:1}
 
 /* ===== Editorial look: serif headings, squared corners, navy and warm beige ===== */
 :root{--f-display:Georgia,"Times New Roman",serif;--f-body:Arial,Helvetica,sans-serif;--r:6px}

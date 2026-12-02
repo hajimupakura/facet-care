@@ -712,6 +712,10 @@ i.fp-key.fp-emerg{background:var(--emerg)}i.fp-key.fp-urgent{background:var(--ur
 .pstep span{width:28px;height:28px;display:grid;place-items:center;border:2px solid var(--line);background:var(--surface);font-size:.78rem;font-weight:700;color:var(--ink-3)}.pstep.done span{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.pstep.now span{border-color:#a18a65;color:#7a6542;box-shadow:0 0 0 4px rgba(161,138,101,.2)}.pstep small{color:var(--ink-3);font-size:.7rem}
 .arrive{display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#172b49;color:#fff;padding:20px 22px;margin-bottom:14px}.arrive h2{margin:4px 0;font-size:1.25rem;color:#fff}.arrive-k{font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:#e4d4b9;font-weight:700}.arrive-s{color:rgba(255,255,255,.72);font-size:.9rem}.arrive-a{display:flex;gap:8px;flex-wrap:wrap}
 .tr-steps .grow{flex:1}
+/* phase 1 frontline */
+.shift-start{border-top:3px solid #a18a65;margin-bottom:14px}.shift-begun{display:flex;gap:8px;align-items:center;margin-bottom:10px}.concerns{margin-bottom:14px}.concerns .list li{flex-wrap:wrap;gap:8px}.concerns .list li .grow{flex:1 1 300px}
+.pass-resume{margin-bottom:12px}.pass-resume .btn{margin-left:6px}
+.scn{list-style:none;margin:0;padding:0;counter-reset:scn}.scn li{display:flex;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}.scn li .grow{flex:1}
 </style>
 
 <div id="app"><div class="loading">Loading Facet Care…</div></div>
@@ -964,7 +968,7 @@ async function boot() {
   db.collection("shiftreviews").onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S.reviews = o; if (S.view === "myshift") render(); }, fail("shiftreviews"));
   db.collection("reminders").where("date", "==", todayKey()).onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S.reminders = o; render(); }, fail("reminders"));
   const nosSub = (c, k) => db.collection(c).onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S[k] = o; render(); }, fail(c));
-  nosSub("posts", "posts"); nosSub("desk", "desk"); nosSub("shifts", "shifts"); nosSub("timeoff", "timeoff"); nosSub("calendar", "calendar"); nosSub("avail", "avail"); nosSub("snapshots", "snapshots"); nosSub("goals", "goals"); nosSub("kudos", "kudos"); nosSub("training", "training"); nosSub("qapi", "qapi");
+  nosSub("posts", "posts"); nosSub("desk", "desk"); nosSub("shifts", "shifts"); nosSub("timeoff", "timeoff"); nosSub("shiftstart", "shiftstart"); nosSub("concerns", "concerns"); nosSub("calendar", "calendar"); nosSub("avail", "avail"); nosSub("snapshots", "snapshots"); nosSub("goals", "goals"); nosSub("kudos", "kudos"); nosSub("training", "training"); nosSub("qapi", "qapi");
   db.collection("msgs").orderBy("ts", "desc").limit(400).onSnapshot(s => { S.msgs = s.docs.map(d => ({ ...d.data(), id: d.id })); render(); }, fail("msgs"));
   db.collection("hub").onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S.hub = o; render(); }, fail("hub"));
   db.collection("orientation").onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); S.orient = o; if (["orientation", "hub"].includes(S.view)) render(); }, fail("orientation"));
@@ -1043,6 +1047,7 @@ function shell() {
     myShiftAllowed() ? ["myshift", "Command Center", I.me, 0] : null,
     ["rn", "lpn", "medtech", "stna", "therapy"].includes(roleKind()) ? ["myday", "My Day", I.clip, 0] : null,
     ["floorplan", "Floor Plan", I.grid, 0],
+    roleKind() !== "admin" ? ["copilot", "Facet Copilot", I.spark, 0] : null,
     roleKind() === "leader" ? null : ["dashboard", "Facility overview", I.home, urgentCt],
     ...halls().map(h => ["hall-" + h.id, h.name, I.hall, 0]),
     "My work",
@@ -1081,6 +1086,8 @@ function shell() {
     myShiftAllowed() ? ["performance", "My Performance", I.pulse, 0] : null,
     ["training", "Training", I.grad, 0],
     ["hub", "Policies & References", I.bulb, 0],
+    ["scenarios", "Guided scenarios", I.spark, 0],
+    ["safeguards", "Safeguards", I.shield, 0],
     (can("staff") || can("audit") || can("facility")) ? "Admin" : null,
     (can("staff") || can("audit") || can("facility")) ? ["admin", "Staff & audit", I.shield, 0] : null,
   ].filter(Boolean).filter(n => typeof n === "string" || navAllowed(n[0])).filter((n, i, arr) => typeof n !== "string" || (arr[i + 1] && typeof arr[i + 1] !== "string"));
@@ -1100,7 +1107,7 @@ function shell() {
     <a class="brand" href="#dashboard" style="text-decoration:none;color:inherit"><div class="brand-mark">F</div><div style="min-width:0"><b>Facet Care</b><span>${esc(S.cfg.short || S.cfg.name)} · ${esc(sh.name)} shift</span></div></a>
     <div class="top-mid">
       <span class="chip demo hide-sm" title="All residents are fictional. Do not enter real patient information.">Demo · fictional data</span>
-      ${S.cfg && S.cfg.demo && S.demoStep == null ? `<button class="btn sm" data-act="demostart" title="Guided demo">▶ <span class="hide-sm">Tour</span></button>` : ""}<button class="btn sm" data-act="cmd" title="Search (⌘K / Ctrl+K)">🔎 <span class="hide-sm">Search ⌘K</span></button>
+      ${S.cfg && S.cfg.demo && S.demoStep == null ? `<button class="btn sm" data-act="demostart" title="Guided demo">▶ <span class="hide-sm">Tour</span></button>` : ""}${S.session && roleKind() !== "admin" ? `<a class="btn sm" href="#copilot" title="Facet Copilot">${I.spark} <span class="hide-sm">Copilot</span></a>` : ""}<button class="btn sm" data-act="cmd" title="Search (⌘K / Ctrl+K)">🔎 <span class="hide-sm">Search ⌘K</span></button>
       ${can("ai") ? `<button class="btn sm" data-act="drawer">${I.chat} <span class="hide-sm">Quick ask</span></button>` : ""}
       <button class="avatar" data-act="menu" aria-label="Account menu for ${esc(S.session.name)}">${esc(initialsOf)}</button>
     </div></div>
@@ -1168,7 +1175,7 @@ function chatIntro(compact) { return `<div class="small muted">Ask anything you'
   <div class="sugg">${(compact ? ASK_GROUPS.flatMap(g => g[1]).filter((_, i) => i % 2 === 0) : ASK_GROUPS[0][1]).map(s => `<button data-act="sugg" data-q="${esc(s)}">${esc(s)}</button>`).join("")}</div>`; }
 function chatBox(px, cls = "") {
   return `<div class="chat ${cls}" id="chatlog-${px}">${S.chat.length ? chatLog() : chatIntro(px === "d")}</div>
-  ${S.sample ? `<form class="chat-in" data-form="chat"><textarea id="chat-in-${px}" placeholder="Type a question…" aria-label="Question for the AI"></textarea><button class="btn pri" ${S.chatBusy ? "disabled" : ""}>Ask</button></form>` : `<div class="chat-in hint">The AI assistant isn't available in this view.</div>`}`;
+  <form class="chat-in" data-form="chat"><textarea id="chat-in-${px}" placeholder="${S.sample ? "Type a question…" : "Ask about your shift, e.g. What are my priorities today?"}" aria-label="Question for the assistant"></textarea><button class="btn pri" ${S.chatBusy ? "disabled" : ""}>Ask</button></form>${S.sample ? "" : `<div class="faint tiny" style="padding:4px 2px">Scripted answers from the demonstration records. Live AI is not connected.</div>`}`;
 }
 function refreshChats() { document.querySelectorAll('.chat[id^="chatlog-"]').forEach(el => { if (S.chat.length) el.innerHTML = chatLog(); el.scrollTop = 1e9; }); document.querySelectorAll(".chat-in button").forEach(b => b.disabled = S.chatBusy); }
 function askView() {
@@ -1599,7 +1606,7 @@ function myShiftView() {
   const rv = shiftReview(m), endSoon = m.sh.end - now < 90 * MIN;
   const convo = MS.convo.slice(-6).map(c => `<div class="msg ${c.who}"><div>${esc(c.text)}</div><time>${fmtT(c.ts)}</time></div>`).join("") || `<div class="msg ai"><div>${esc(briefingText(m))}</div><time>${fmtT(now)}</time></div>`;
   const listening = MS.listening;
-  return `<div class="page myshift">
+  return `<div class="page myshift">${shiftStartCard()}${concernBar()}
   <section class="ms-hero">
     <div class="ms-greet">
       <div class="faint small">${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })} · ${esc(m.sh.name)} shift ${fmtT(m.sh.start)}–${fmtT(m.sh.end)}</div>
@@ -2031,11 +2038,11 @@ const ROLE_INFO = {
 };
 // Menu each role sees (route ids). Leaders and RNs see everything their permissions allow.
 const ROLE_NAV = {
-  admin: ["dashboard", "floorplan", "brief", "availability", "calendar", "standup", "messages", "desk", "shifts", "kudos", "quality", "survey", "analytics", "training", "hub", "processes", "orientation", "admin", "myshift"],
+  admin: ["safeguards", "scenarios", "dashboard", "floorplan", "brief", "availability", "calendar", "standup", "messages", "desk", "shifts", "kudos", "quality", "survey", "analytics", "training", "hub", "processes", "orientation", "admin", "myshift"],
   lpn: null,
-  medtech: ["myshift", "myday", "floorplan", "availability", "planner", "medpass", "checkoff", "tasks", "monitor", "docs", "templates", "ask", "messages", "desk", "shifts", "kudos", "training", "performance", "hub", "processes", "duties-nurse", "orientation"],
-  stna: ["myshift", "myday", "floorplan", "availability", "checkoff", "tasks", "monitor", "ask", "messages", "desk", "shifts", "kudos", "training", "performance", "hub", "processes", "duties-stna", "orientation"],
-  therapy: ["myshift", "myday", "floorplan", "availability", "docs", "templates", "tasks", "ask", "messages", "desk", "shifts", "kudos", "training", "hub", "processes", "orientation"],
+  medtech: ["copilot", "safeguards", "scenarios", "myshift", "myday", "floorplan", "availability", "planner", "medpass", "checkoff", "tasks", "monitor", "docs", "templates", "ask", "messages", "desk", "shifts", "kudos", "training", "performance", "hub", "processes", "duties-nurse", "orientation"],
+  stna: ["copilot", "safeguards", "scenarios", "myshift", "myday", "floorplan", "availability", "checkoff", "tasks", "monitor", "ask", "messages", "desk", "shifts", "kudos", "training", "performance", "hub", "processes", "duties-stna", "orientation"],
+  therapy: ["copilot", "safeguards", "scenarios", "myshift", "myday", "floorplan", "availability", "docs", "templates", "tasks", "ask", "messages", "desk", "shifts", "kudos", "training", "hub", "processes", "orientation"],
 };
 const navAllowed = id => { const k = roleKind(), list = ROLE_NAV[k]; if (id.startsWith("hall-")) return k !== "admin" || true; if (!list) return id !== "quality" || k !== "lpn" ? true : true; return list.includes(id); };
 
@@ -2208,7 +2215,7 @@ function stnaView() {
   const done = care.filter(c => c.adlDone).length;
   const hallSel = halls().map(h => `<button aria-pressed="${h.id === hall}" data-act="myhall" data-hall="${h.id}">${gemDot(h)}${esc(h.name.replace(" Hall", ""))}</button>`).join("");
   const convo = MS.convo.slice(-4).map(c => `<div class="msg ${c.who}"><div>${esc(c.text)}</div><time>${fmtT(c.ts)}</time></div>`).join("") || `<div class="msg ai"><div>${esc(`${greetWord()}, ${firstName()}. You have ${care.length} residents on ${hallName(hall)}. ${turnsDue.length} turn${turnsDue.length === 1 ? "" : "s"} due now, ${showers.length} shower${showers.length === 1 ? "" : "s"} today, and ${tasks.length} care task${tasks.length === 1 ? "" : "s"}. If anything looks different with a resident, tap Report to nurse.`)}</div><time>${fmtT(now)}</time></div>`;
-  return `<div class="page myshift">${roleHero("STNA", "direct care", `<div class="ms-status s-ok"><div class="ring big" style="--p:${care.length ? Math.round(done / care.length * 100) : 0}"><span>${done}/${care.length}</span></div><div><div class="ms-pill">Care done</div><div class="small faint" style="margin-top:6px">Residents with morning care complete</div></div></div>`)}
+  return `<div class="page myshift">${shiftStartCard()}${concernBar()}${roleHero("STNA", "direct care", `<div class="ms-status s-ok"><div class="ring big" style="--p:${care.length ? Math.round(done / care.length * 100) : 0}"><span>${done}/${care.length}</span></div><div><div class="ms-pill">Care done</div><div class="small faint" style="margin-top:6px">Residents with morning care complete</div></div></div>`)}
     ${roleStrip()}<div class="seg">${hallSel}</div>
     <div class="stats"><div class="stat ${turnsDue.length ? "s1" : ""}"><span class="label">Turns due now</span><span class="v">${turnsDue.length}</span></div><div class="stat"><span class="label">Showers today</span><span class="v">${showers.filter(c => c.showerDone).length}/${showers.length}</span></div><div class="stat ${tasks.some(t => taskState(t) === "overdue") ? "s1" : ""}"><span class="label">Care tasks</span><span class="v">${tasks.length} <small>open</small></span></div><div class="stat ${care.some(c => c.alert) ? "s2" : ""}"><span class="label">Watch closely</span><span class="v">${care.filter(c => c.alert).length} <small>residents</small></span></div></div>
     <div class="grid g2 ms-grid">
@@ -3042,6 +3049,161 @@ function arrivalStrip() {
   return `<section class="arrive"><div><div class="arrive-k">Before you walk in</div><h2>${D} decision${D === 1 ? "" : "s"} waiting, ${ex} resident${ex === 1 ? "" : "s"} needing review${inc ? `, ${inc} incident${inc === 1 ? "" : "s"} since yesterday` : ""}.</h2><div class="arrive-s">${un ? `${un} unread message${un === 1 ? "" : "s"} and announcements` : "No unread messages"}${next ? ` · next on your calendar: ${esc(next.title)} at ${esc(next.start)}` : ""}</div></div><div class="arrive-a"><a class="btn pri" href="#brief" data-act="arrived">Read the brief</a><button class="btn" data-act="arrived">Start with decisions</button></div></section>`;
 }
 
+// ======================================================================
+// Phase 1 frontline additions: begin-shift briefing, concerns from the floor, record-based Copilot answers,
+// more Resident 360 tabs, med-pass pick-up, safeguards and guided scenarios.
+// ======================================================================
+
+// ---------- begin my shift ----------
+const shiftKeyNow = () => { const sh = shiftNow(); return todayKey(sh.start) + "-" + sh.name; };
+const shiftStartDoc = () => (S.shiftstart || {})[S.session.sid + "_" + shiftKeyNow()];
+function lastShiftTs() { const sh = shiftNow(), prev = Object.values(S.shiftstart || {}).filter(d => d.sid === S.session.sid && d.ts < sh.start).map(d => d.ts).sort((a, b) => b - a)[0]; return prev || sh.start - 16 * H; }
+function sinceLast(hall) {
+  const t = lastShiftTs(), inHall = e => !hall || hall === "all" || e.hall === hall || (S.res[e.rid] || {}).hall === hall, ev = S.events.filter(e => e.ts > t && inHall(e));
+  return { t, incidents: ev.filter(e => e.type === "incident"), notes: ev.filter(e => e.type === "note"), handoffs: ev.filter(e => e.type === "handoff"), notifies: ev.filter(e => e.type === "notify"),
+    orders: residents(hall).flatMap(r => (r.orders || []).filter(o => (o.ts || 0) > t || !o.verified).map(o => ({ r, o }))), admits: residents(hall).filter(r => r.admit && new Date(r.admit + "T12:00").getTime() > t - DAY) };
+}
+function shiftStartCard(hall = myHall()) {
+  if (roleKind() === "leader" || roleKind() === "admin") return "";
+  const sh = shiftNow(), begun = shiftStartDoc();
+  if (begun) return `<div class="shift-begun small muted"><span class="md-tick" style="background:var(--accent);border-color:var(--accent);color:var(--accent-ink)">✓</span> You began this ${esc(sh.name.toLowerCase())} shift at ${fmtT(begun.ts)} after reviewing the briefing.</div>`;
+  const m = shiftModel(hall), sl = sinceLast(hall), rs = residents(hall), acks = m.items.filter(x => x.kind === "ack" && x.done < 1).length, narc = m.items.find(x => /narcotic|controlled/i.test(x.label || "")),
+    pri = new Set(allAlerts(hall).filter(a => a.tier >= 2).map(a => a.rid)).size, doses = m.items.filter(x => x.kind === "pass").reduce((s, x) => s + x.total, 0), work = m.items.filter(x => ["task", "carried", "uda"].includes(x.kind) && x.done < 1).length, newOrd = sl.orders.filter(x => !x.o.verified).length;
+  const row = (n, label, sub, href, tone) => `<li><span class="lead-n ${n ? (tone || "warn") : "zero"}">${n}</span><div class="grow"><b>${label}</b><div class="faint tiny">${sub}</div></div>${href ? `<a class="btn sm" href="${href}">Open</a>` : ""}</li>`;
+  return `<section class="panel shift-start"><div class="panel-h"><h2>${esc(greetWord())}, ${esc(firstName())}. Start of your ${esc(sh.name.toLowerCase())} shift</h2><div class="r faint tiny">${esc(hallName(hall))} · ${rs.length} residents · ${fmtT(sh.start)} to ${fmtT(sh.end)}</div></div>
+    <ul class="list">
+      ${can("handoff") || can("tasks.cna") ? row(acks, "Incoming handoff to review and acknowledge", "From the off-going shift", "#handoff") : ""}
+      ${can("mar") ? row(narc && narc.done >= 1 ? 0 : 1, "Controlled medication count", narc && narc.done >= 1 ? "Counted and recorded on the check-off" : "Count with the off-going nurse and record it on the check-off", "#checkoff") : ""}
+      ${can("orders") ? row(newOrd, "New orders to acknowledge", `${sl.orders.length} new or unverified since ${fmtDT(sl.t)}`, "#standup") : ""}
+      ${row(pri, "Residents to review first", "Emergency or urgent alerts on your hall", "#monitor", "bad")}
+      ${can("meds") ? row(doses, "Scheduled doses this shift", "Across the med passes in your hours", "#medpass", "info") : ""}
+      ${row(work, "Tasks, treatments and assessments due", "On your hall this shift", roleKind() === "stna" ? "#myshift" : "#tasks", "info")}
+      ${row(sl.incidents.length + sl.notifies.length + sl.admits.length, "Changes since your last shift", `${sl.incidents.length} incident${sl.incidents.length === 1 ? "" : "s"}, ${sl.notifies.length} provider or family notification${sl.notifies.length === 1 ? "" : "s"}, ${sl.admits.length} admission${sl.admits.length === 1 ? "" : "s"}`, "#incidents")}
+    </ul>
+    <div class="panel-b"><button class="btn pri" data-act="beginshift">Acknowledge the briefing and begin my shift</button> <span class="faint tiny">Counts are read from the chart. Acknowledging records the time under your name; it does not complete any task.</span></div></section>`;
+}
+
+// ---------- concerns from the floor ----------
+const CONCERN_KINDS = ["Pain or discomfort", "Skin change", "Change in behaviour or alertness", "Eating or drinking less", "Fall risk or near miss", "Breathing", "Family or resident request", "Other"];
+const concernsAll = () => Object.entries(S.concerns || {}).map(([id, c]) => ({ id, ...c })).sort((a, b) => b.ts - a.ts);
+const canTriage = () => ["DON", "ADON", "RN", "LPN"].includes(S.session.role);
+function concernRow(c, act) {
+  const r = S.res[c.rid], tone = c.status === "Resolved" ? "info" : c.urgency === "Emergency" ? "bad" : c.urgency === "Urgent" ? "warn" : "", last = (c.history || []).slice(-1)[0];
+  return `<li class="stripe s${c.status === "Resolved" ? 0 : c.urgency === "Emergency" ? 3 : c.urgency === "Urgent" ? 2 : 1}"><div class="grow"><div><span class="tag ${tone}">${esc(c.status)}</span> <span class="tag">${esc(c.urgency)}</span> <b>${esc(c.kind)}</b>${r ? ` · ${resLink(r)} <span class="faint mono small">${esc(rloc(r))}</span>` : ""}</div><div class="small">${esc(c.text)}</div><div class="faint tiny">Reported by ${esc(c.by)} · ${fmtDT(c.ts)}${last ? ` · ${esc(last.what)} by ${esc(last.by)} ${fmtT(last.ts)}` : ""}${c.note ? ` · ${esc(c.note)}` : ""}</div></div>
+    ${act && c.status !== "Resolved" ? `<div class="dec-a">${c.status === "New" ? `<button class="btn sm pri" data-act="concernack" data-id="${esc(c.id)}">Acknowledge</button>` : ""}${S.session.role === "LPN" && c.status !== "Escalated to RN" ? `<button class="btn sm" data-act="concernesc" data-id="${esc(c.id)}">Escalate to RN</button>` : ""}<button class="btn sm" data-act="concernres" data-id="${esc(c.id)}">Record follow-up</button></div>` : ""}</li>`;
+}
+function concernBar(hall = myHall()) {
+  if (roleKind() === "admin") return "";
+  const all = concernsAll(), mine = all.filter(c => c.sid === S.session.sid && Date.now() - c.ts < 2 * DAY), queue = canTriage() ? all.filter(c => c.status !== "Resolved" && (roleKind() === "leader" || c.hall === hall) && (S.session.role !== "LPN" || true)) : [];
+  const rnFirst = S.session.role === "RN" ? queue.slice().sort((a, b) => (b.status === "Escalated to RN") - (a.status === "Escalated to RN")) : queue;
+  return `<section class="panel concerns"><div class="panel-h"><h2>${canTriage() ? `Concerns from the floor (${queue.length})` : "Report a concern"}</h2><div class="r"><button class="btn sm pri" data-act="concernnew">${I.plus} Report a concern</button></div></div>
+    ${canTriage() ? listOr(rnFirst.slice(0, 6).map(c => concernRow(c, true)), "No open concerns on this hall.") : listOr(mine.slice(0, 4).map(c => concernRow(c, false)), "Tell the nurse about anything that worries you: pain, a skin change, not eating, a near miss. You will see here when it is picked up.")}
+    <div class="panel-b faint tiny" style="padding-top:0">In an emergency, call for the nurse and follow the facility's emergency procedure straight away. Do not wait for a reply in the app.</div></section>`;
+}
+function concernModal(rid) {
+  const hall = myHall();
+  openModal("Report a concern", `<form class="form" data-form="concernsave" id="cnf"><div class="tipbox small" style="border-left:4px solid var(--urgent)"><b>Emergency?</b> Call for the nurse and follow the emergency procedure now. Do not rely on this message being seen in time.</div>
+    <label class="field"><span>Resident</span><select id="cn-rid" required><option value="">Choose a resident</option>${residents(hall).map(r => `<option value="${esc(r.id)}" ${r.id === rid ? "selected" : ""}>${esc(rloc(r))} · ${esc(rname(r))}</option>`).join("")}</select></label>
+    <div class="fgrid"><label class="field"><span>What is it about?</span><select id="cn-kind">${CONCERN_KINDS.map(k => `<option>${k}</option>`).join("")}</select></label><label class="field"><span>How soon does the nurse need to look?</span><select id="cn-urg"><option>Routine</option><option>Urgent</option><option>Emergency</option></select></label></div>
+    <label class="field"><span>What did you see or hear?</span><textarea id="cn-text" rows="3" maxlength="500" required placeholder="Describe what you observed, in your own words"></textarea></label><div class="faint tiny">Write only what you observed. The nurse assesses and decides what happens next.</div></form>`,
+    `<button class="btn" data-act="close">Cancel</button><button class="btn pri" type="submit" form="cnf">Send to the nurse</button>`);
+}
+
+// ---------- Copilot answers from the records (used when live AI is not connected) ----------
+function copilotLocal(q) {
+  const s = q.toLowerCase(), hall = myHall(), m = shiftModel(hall), now = Date.now(), open = m.items.filter(x => x.done < 1), late = open.filter(x => x.due <= now), src = [], L = [];
+  const item = x => `- ${x.label}${x.rid && S.res[x.rid] ? ` (${rname(S.res[x.rid])}, ${rloc(S.res[x.rid])})` : ""} · ${x.due <= now ? "was due" : "due"} ${fmtT(x.due)}`;
+  let sug = "", miss = "";
+  if (/priorit|what (should|do) i do|first/.test(s)) {
+    const al = allAlerts(hall).filter(a => a.tier >= 2).slice(0, 4);
+    L.push(`You have ${open.length} open items this shift on ${hallName(hall)}; ${late.length} are past due.`); al.forEach(a => L.push(`- ${rname(S.res[a.rid])}: ${a.label}, ${a.detail}`)); late.slice(0, 5).forEach(x => L.push(item(x)));
+    sug = "Start with residents in an alert range, then the past-due items in time order."; src.push("Alerts", "Shift timeline (My Day)");
+  } else if (/on track|behind|progress/.test(s)) {
+    L.push(`${Math.round(m.progress * 100)}% of this shift's items are done and ${Math.round(m.elapsed * 100)}% of the shift has passed.`, `${late.length} item${late.length === 1 ? " is" : "s are"} past due.`); late.slice(0, 5).forEach(x => L.push(item(x)));
+    sug = m.progress + 0.1 >= m.elapsed ? "You are about on pace." : "You are behind the clock; consider asking the charge nurse for help with the past-due items."; src.push("Shift timeline (My Day)"); miss = "Work charted outside Facet Care is not counted.";
+  } else if (/away|happened|since|last shift|changed/.test(s)) {
+    const sl = sinceLast(hall); L.push(`Since ${fmtDT(sl.t)} on ${hallName(hall)}:`, `- ${sl.incidents.length} incident${sl.incidents.length === 1 ? "" : "s"}${sl.incidents.length ? ": " + sl.incidents.slice(0, 3).map(e => `${e.data.kind} (${rname(S.res[e.rid])})`).join(", ") : ""}`, `- ${sl.notifies.length} provider or family notification${sl.notifies.length === 1 ? "" : "s"}`, `- ${sl.orders.length} new or unverified order${sl.orders.length === 1 ? "" : "s"}`, `- ${sl.admits.length} admission${sl.admits.length === 1 ? "" : "s"}`, `- ${sl.handoffs.length} handoff report${sl.handoffs.length === 1 ? "" : "s"}`);
+    src.push("Incidents", "Orders", "Handoff"); miss = "“Last shift” is the last time you began a shift here, or 16 hours ago if there is none.";
+  } else if (/order/.test(s)) {
+    const o = can("orders") || can("meds") ? sinceLast(hall).orders : []; if (!can("orders") && !can("meds")) L.push("Your role does not see orders. Ask the nurse."); else { L.push(`${o.length} new or unverified order${o.length === 1 ? "" : "s"} on ${hallName(hall)}.`); o.slice(0, 6).forEach(x => L.push(`- ${rname(x.r)} (${rloc(x.r)}): ${String(x.o.text).slice(0, 110)}${x.o.verified ? "" : " · not yet verified"}`)); }
+    sug = "Verify each order on the resident's chart before acting on it."; src.push("Resident orders");
+  } else if (/treatment/.test(s)) {
+    const tx = residents(hall).flatMap(r => (r.treatments || []).filter(t => t.active !== false).map(t => ({ r, t }))), tk = open.filter(x => /treat|wound|dress|weight/i.test(x.label || ""));
+    L.push(`${tx.length} active treatment order${tx.length === 1 ? "" : "s"} on ${hallName(hall)}; ${tk.length} treatment task${tk.length === 1 ? " is" : "s are"} still open this shift.`); tk.slice(0, 5).forEach(x => L.push(item(x))); if (!tk.length) tx.slice(0, 5).forEach(x => L.push(`- ${rname(x.r)} (${rloc(x.r)}): ${String(x.t.text).slice(0, 100)}${x.t.time ? " · " + x.t.time : ""}`));
+    src.push("Treatment orders", "Tasks"); miss = "There is no separate treatment record yet; completion is read from tasks.";
+  } else if (/document|chart|still need/.test(s)) {
+    const prn = can("meds") ? prnPending().filter(p => p.hall === hall) : [], ud = udaList(hall).filter(u => u.due || u.overdue || !u.done).slice(0, 5), rev = tasksList(hall).filter(taskNeedsReview);
+    L.push(`${prn.length} PRN follow-up${prn.length === 1 ? "" : "s"} to record, ${rev.length} task outcome${rev.length === 1 ? "" : "s"} awaiting nurse review, and ${open.filter(x => x.kind === "uda").length} assessment${open.filter(x => x.kind === "uda").length === 1 ? "" : "s"} due.`); prn.slice(0, 4).forEach(p => L.push(`- PRN follow-up: ${rname(S.res[p.rid] || p.r)}${p.med ? ", " + p.med : ""}`)); open.filter(x => x.kind === "uda").slice(0, 4).forEach(x => L.push(item(x)));
+    sug = "Record PRN effectiveness first; it is time-limited."; src.push("eMAR", "Assessments", "Tasks"); miss = "Unsigned notes are not tracked in this demonstration.";
+  } else if (/handoff|hand-off|report/.test(s)) {
+    const sl = sinceLast(hall); L.push(`For the handoff from ${hallName(hall)}: ${late.length} past-due item${late.length === 1 ? "" : "s"}, ${sl.incidents.length} incident${sl.incidents.length === 1 ? "" : "s"}, ${sl.orders.filter(x => !x.o.verified).length} unverified order${sl.orders.filter(x => !x.o.verified).length === 1 ? "" : "s"}, ${can("meds") ? prnPending().filter(p => p.hall === hall).length : 0} PRN follow-ups pending.`);
+    sug = "Open [Handoff](#handoff) to build the draft from this shift's charting, review it, then sign it yourself."; src.push("Shift timeline", "Incidents", "Orders"); miss = "I do not write or sign the report here.";
+  } else if (/polic|procedure|how do we/.test(s)) {
+    L.push("Facility policies and references are in the Knowledge Hub."); sug = "Open [Policies & References](#hub) and search for the topic."; src.push("Knowledge Hub"); miss = "I did not search the policy text for you in this scripted mode.";
+  } else {
+    L.push("In this demonstration I can answer these from the records:", "- What are my priorities today?", "- Am I on track with my shift?", "- What happened while I was away?", "- Which residents have new orders?", "- What treatments are outstanding?", "- What do I still need to document?", "- Prepare my shift handoff", "- Show me the relevant facility policy");
+    miss = "Free-form clinical questions need the live assistant, which is not connected here.";
+  }
+  return `**From the record**\n${L.join("\n")}${sug ? `\n\n**Suggestion** (yours to decide): ${sug}` : ""}${src.length ? `\n\n**Sources:** ${src.join(", ")} · ${hallName(hall)} · read ${fmtT(now)}` : ""}${miss ? `\n\n**Not covered:** ${miss}` : ""}\n\nScripted answer built from the demonstration records. This is not a live clinical AI.`;
+}
+
+// ---------- Resident 360: more tabs ----------
+function resTreatments(r) { const tx = r.treatments || [], tk = Object.values(S.tasks).filter(t => t.rid === r.id && !t.cancelled && /treat|wound|dress|weight|skin/i.test((t.type || "") + " " + (t.title || "")));
+  return `${panel("Treatment orders", listOr(tx.map(t => `<li><div class="grow"><b>${esc(t.text)}</b><div class="faint tiny">${t.time ? "Scheduled " + esc(t.time) : "As ordered"} · ${t.active === false ? "inactive" : "active"}</div></div></li>`), "No treatment orders on file."))}${panel("Treatment tasks today", listOr(tk.map(t => `<li><div class="grow"><b>${esc(t.title)}</b><div class="faint tiny">${esc(taskStatus(t))} · due ${fmtT(taskDue(t))}</div></div><a class="btn sm" href="#tasks">Tasks</a></li>`), "No treatment tasks today."))}<div class="faint tiny">A separate treatment administration record is planned; today completion is recorded on the task.</div>`; }
+function resAssess(r) { const us = Object.entries(S.udas || {}).filter(([id]) => id.startsWith(r.id + "_")).map(([id, u]) => ({ type: id.slice(r.id.length + 1), ...u })).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  return panel("Assessments", listOr(us.map(u => `<li><div class="grow"><b>${esc(String(u.type).toUpperCase())}</b>${u.score != null ? ` · score ${esc(String(u.score))}` : ""}${u.level ? ` · ${esc(u.level)}` : ""}<div class="faint tiny">${u.ts ? fmtDT(u.ts) : "No date"}${u.by ? " · " + esc(u.by) : ""}</div></div></li>`), "No assessments completed yet."), can("notes") ? `<a class="btn sm" href="#udas">Assessments</a>` : ""); }
+function resLabs(r) { const ls = (r.labs || []).slice().sort((a, b) => (b.ordered || 0) - (a.ordered || 0));
+  return panel("Laboratory results", listOr(ls.map(l => `<li><div class="grow"><b>${esc(l.test)}</b> <span class="tag ${l.status === "Pending" ? "warn" : "info"}">${esc(l.status || "")}</span><div class="small">${l.result ? esc(String(l.result)) : "Result not back yet"}</div><div class="faint tiny">Ordered ${l.ordered ? fmtDT(l.ordered) : ""}</div></div></li>`), "No laboratory orders or results on file.")); }
+function resOrders(r) { const os = (r.orders || []).slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  return panel("Orders", listOr(os.map(o => `<li><div class="grow"><b>${esc(o.text)}</b><div class="faint tiny">${esc(o.by || "")}${o.ts ? " · " + fmtDT(o.ts) : ""} · ${o.verified ? "verified by " + esc(o.verifiedBy || "a nurse") : "not yet verified"}</div></div>${!o.verified && can("orders") ? `<button class="btn sm pri" data-act="verify" data-rid="${esc(r.id)}" data-id="${esc(o.id)}">Verify</button>` : ""}</li>`), "No orders on file besides medications."), `<span class="faint tiny">Medication orders are on the Medications tab</span>`); }
+function resComms(r) { const nt = S.events.filter(e => e.rid === r.id && e.type === "notify").sort((a, b) => b.ts - a.ts), cs = concernsAll().filter(c => c.rid === r.id);
+  return `${panel("Provider and family notifications", listOr(nt.map(e => `<li><div class="grow"><b>${esc(e.data.to || "")}${e.data.name ? ": " + esc(e.data.name) : ""}</b> <span class="tag ${e.data.response ? "info" : "warn"}">${e.data.response ? "answered" : esc(e.data.status || "sent")}</span><div class="small">${esc(e.data.reason || "")}</div>${e.data.response ? `<div class="small muted">Response: ${esc(String(e.data.response))}</div>` : ""}<div class="faint tiny">${esc(e.by)} · ${fmtDT(e.ts)}</div></div></li>`), "No notifications recorded."))}${panel("Concerns from the floor", listOr(cs.map(c => concernRow(c, false)), "No concerns reported for this resident."), roleKind() !== "admin" ? `<button class="btn sm" data-act="concernnew" data-rid="${esc(r.id)}">Report a concern</button>` : "")}${panel("Contacts", listOr((r.contacts || []).map(c => `<li><div class="grow"><b>${esc(c.name || "")}</b> <span class="faint small">${esc(c.rel || c.relation || "")}</span><div class="faint tiny">${esc(c.phone || "")}</div></div></li>`), "No contacts on file."))}`; }
+
+// ---------- med pass: pick up where you left off ----------
+function passResume(hid, T) {
+  const items = passItems(hid, T), left = items.filter(x => !x.rec); if (!items.length || !left.length || left.length === items.length) return "";
+  const mine = Object.values(S.mar || {}).filter(x => x.date === todayKey() && x.slot === T && (x.bySid === S.session.sid || x.by === S.session.name) && S.res[x.rid] && S.res[x.rid].hall === hid).sort((a, b) => b.ts - a.ts)[0], next = left[0].r;
+  return `<div class="tipbox pass-resume"><b>Pick up where you left off.</b> ${mine ? `You last documented ${esc(rname(S.res[mine.rid]))} at ${fmtT(mine.ts)}. ` : ""}${left.length} dose${left.length === 1 ? "" : "s"} left on this pass; next is <b>${esc(rname(next))}</b>, room ${esc(rloc(next))}. <a class="btn sm" href="#r-${esc(next.id)}">Open chart</a><div class="faint tiny">Order of rooms is a suggestion. Orders, resident safety and facility policy come first.</div></div>`;
+}
+
+// ---------- Facet Copilot page (available to every clinical role, with or without live AI) ----------
+const COPILOT_QS = ["What are my priorities today?", "Am I on track with my shift?", "What happened while I was away?", "Which residents have new orders?", "What treatments are outstanding?", "What do I still need to document?", "Prepare my shift handoff", "Show me the relevant facility policy"];
+function copilotView() {
+  if (roleKind() === "admin") return `<div class="page"><h1>Facet Copilot</h1><p class="muted">The Copilot answers questions about a clinical shift. It is not available to the Administrator role.</p></div>`;
+  return `<div class="page"><div class="page-head"><div><h1>Facet Copilot</h1><div class="sub">${S.sample ? "Live assistant, reading only what your role may see. Drafts only; nothing saves on its own." : "Scripted answers built from the demonstration records. This is not a live clinical AI."}</div></div><div class="actions">${S.chat.length ? `<button class="btn" data-act="newchat">New conversation</button>` : ""}</div></div>
+    <div class="slash-chips" style="margin-bottom:12px">${COPILOT_QS.map(q => `<button type="button" class="chip" data-act="copilotq" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+    <section class="panel" style="display:flex;flex-direction:column;min-width:0">${chatBox("p", "page-chat")}</section>
+    <div class="faint tiny" style="margin-top:8px">Answers name the records they came from and what they did not cover. The Copilot never gives, holds or changes a medication, never changes an order and never signs documentation.</div></div>`;
+}
+
+// ---------- safeguards and guided scenarios ----------
+function safeguardsView() {
+  const done = [["Role-based access", "Each sign-in is tied to one staff record, and the database decides what that role may read and change."], ["Field-level rules", "For example an STNA can record vital signs but cannot change medications or orders."], ["Audit trail", "Actions are written to an insert-only log stamped with the real person and time."], ["Draft versus recorded", "AI and scripted text are drafts. A dose, note or assessment is recorded only when a clinician saves it."], ["Medication record rules", "Known statuses only, a reason when a dose is not given, and a dose cannot be moved to another resident."], ["Synthetic data only", "Every resident and staff member is fictional; the database refuses a resident not marked fictional."]];
+  const plan = [["HIPAA-eligible hosting and signed BAAs", "Required before any real resident information."], ["Single sign-on and multi-factor authentication", "Demo accounts share one password today."], ["Encryption review, backup and tested recovery", "Provided by the hosting platform; not yet reviewed or tested for this product."], ["EHR integration (PointClickCare and others)", "Not connected; Facet works beside the EHR in this demonstration."], ["Access reviews and alerting on unusual access", "The audit trail exists; routine review tooling does not."], ["Notification delivery and preferences", "No e-mail, text or push delivery yet; alerts show in the app only."], ["12-hour and short shifts", "The shift model uses three 8-hour shifts today."]];
+  const li = x => `<li><div class="grow"><b>${x[0]}</b><div class="small muted">${x[1]}</div></div></li>`;
+  return `<div class="page"><div class="page-head"><div><h1>Safeguards</h1><div class="sub">What this demonstration actually enforces, and what a production system still needs</div></div></div>
+    <div class="grid g2" style="align-items:start">${panel("Implemented in this demonstration", `<ul class="list">${done.map(li).join("")}</ul>`, `<span class="tag info">Working</span>`)}${panel("Planned for production", `<ul class="list">${plan.map(li).join("")}</ul>`, `<span class="tag warn">Not built</span>`)}</div>
+    <div class="hint">This page is a plain description, not a HIPAA or SOC 2 statement. Do not enter real resident information.</div></div>`;
+}
+const SCENARIOS = [
+  ["LPN begins and completes a shift", "lpn", [["Command Center", "myshift", "Review the start-of-shift briefing and begin the shift"], ["My Day", "myday", "Follow the shift hour by hour"], ["Check-off", "checkoff", "Finish the end-of-shift checklist"]]],
+  ["Medication pass, interrupted and resumed", "lpn", [["Med Pass", "medpass", "Document a few doses, leave the page, then come back to the pick-up note"], ["Pass Planner", "planner", "See the suggested order for the pass"]]],
+  ["STNA reports a resident concern", "cna", [["Command Center", "myshift", "Use Report a concern for one of your residents"]]],
+  ["LPN reviews and escalates the concern", "lpn", [["Command Center", "myshift", "Choose Ruby Hall with the hall buttons, acknowledge the concern, then Escalate to RN"]]],
+  ["RN completes clinical follow-up", "rn", [["Command Center", "myshift", "Record follow-up on the escalated concern"], ["Incidents", "incidents", "Open an incident and work through its follow-through steps"]]],
+  ["New order acknowledgment", "rn", [["Morning Meeting", "standup", "Find the new orders waiting to be verified"], ["Floor Plan", "floorplan", "Open the resident, then the Orders tab, and verify"]]],
+  ["PRN reassessment tracking", "lpn", [["Med Pass", "medpass", "Give a PRN, then record its follow-up when it comes due"]]],
+  ["Resident admission", "rn", [["New Admission", "admit", "Admit a fictional resident to an open bed"]]],
+  ["AI-assisted documentation review", "rn", [["Notes", "docs", "Start a note from a template, edit the draft, and save it yourself"]]],
+  ["Shift handoff and responsibility transfer", "lpn", [["Handoff", "handoff", "Build the handoff draft, review it and send it"], ["Command Center", "myshift", "Sign in as the next nurse and acknowledge it"]]],
+];
+function scenariosView() {
+  const me = Object.keys(S.staff).find(id => id === S.session.sid) || "";
+  return `<div class="page"><div class="page-head"><div><h1>Guided scenarios</h1><div class="sub">Ten end-to-end walk-throughs on the shared demonstration facility. What one role does shows up for the others.</div></div></div>
+    <div class="grid g2" style="align-items:start">${SCENARIOS.map(([t, who, steps], i) => { const st = S.staff[who] || {}, here = who === me; return `<section class="panel"><div class="panel-h"><h2>${i + 1}. ${esc(t)}</h2><div class="r">${here ? `<span class="tag info">You are signed in as this role</span>` : `<button class="btn sm" data-act="switchrole" data-sid="${esc(who)}">Switch to ${esc(st.role === "CNA" ? "STNA" : st.role || who)}</button>`}</div></div><ol class="scn">${steps.map(([l, h, d]) => `<li><div class="grow"><b>${esc(l)}</b><div class="small muted">${esc(d)}</div></div>${here ? `<a class="btn sm pri" href="#${h}">Open</a>` : ""}</li>`).join("")}</ol></section>`; }).join("")}</div>
+    <div class="hint">Scenarios use the same records as the rest of the workspace. The Director of Nursing can reload the demonstration data to start again.</div></div>`;
+}
+
 async function calPaint(cells) { const me = S.session.sid, wk = todayKey(weekStart(S.calWeek || 0)), id = me + "_" + wk, slots = JSON.parse(JSON.stringify(((S.avail || {})[id] || {}).slots || {})); for (const [d, h] of cells) { slots[d] = slots[d] || {}; slots[d][h] = S.calBrush || "available"; } await write(db => db.doc("avail/" + id).set({ sid: me, week: wk, slots, ts: Date.now() })); }
 function navGroups() { try { return (JSON.parse(localStorage.getItem("fc_navgrp") || "{}") || {})[S.session.sid] || {}; } catch { return {}; } }
 function saveNavGroups(st) { try { const all = JSON.parse(localStorage.getItem("fc_navgrp") || "{}") || {}; all[S.session.sid] = st; localStorage.setItem("fc_navgrp", JSON.stringify(all)); } catch {} }
@@ -3053,6 +3215,9 @@ function view() {
   if (v === "brief") return briefView();
   if (v === "availability") return availabilityView();
   if (v === "calendar") return calendarView();
+  if (v === "copilot") return copilotView();
+  if (v === "safeguards") return safeguardsView();
+  if (v === "scenarios") return scenariosView();
   if (v === "myshift") return myShiftView();
   if (v === "messages") return messagesView();
   if (v === "insights") return insightsView();
@@ -3203,7 +3368,7 @@ function residentView(rid) {
   if (!S.viewedRes.has(rid)) { S.viewedRes.add(rid); audit("Viewed resident record", rname(r) + " " + rloc(r)); }
   const al = alertsFor(r); const tab = S.tab;
   const allergies = (r.allergies || []).filter(x => x !== "NKDA");
-  const tabs = [["overview", "Overview"], ["vitals", "Vitals & trends"], can("meds") ? ["meds", "Medications & MAR"] : null, ["notes", "Notes"], ["incidents", "Incidents"], ["care", "Care plan & ADLs"], ["timeline", "Timeline"]].filter(Boolean);
+  const tabs = [["overview", "Overview"], ["vitals", "Vitals & trends"], can("meds") ? ["meds", "Medications & MAR"] : null, ["notes", "Notes"], ["treatments", "Treatments"], ["assess", "Assessments"], ["labs", "Labs"], can("orders") || can("meds") ? ["orders", "Orders"] : null, ["incidents", "Incidents"], ["comms", "Communication"], ["care", "Care plan & ADLs"], ["timeline", "Timeline"]].filter(Boolean);
   return `<div class="page">
     <div><a href="#hall-${r.hall}" class="small">← ${esc(hallName(r.hall))}</a></div>
     <section class="panel"><div class="rhead">
@@ -3225,7 +3390,7 @@ function residentView(rid) {
     </section>
     ${al.length ? panel("Active clinical flags", listOr(al.map(a => `<li class="stripe s${a.tier}"><div class="grow">${sevChip(a.tier)} <b>${esc(a.label)}</b> — ${esc(a.detail)}<div class="faint small">Rule: ${esc(a.rule)} · ${fmtDT(a.ts)}</div></div>${can("notify") && a.tier >= 2 ? `<button class="btn sm" data-act="notify" data-rid="${rid}" data-reason="${esc(a.label + ": " + a.detail)}">Notify provider</button>` : ""}</li>`), ""), `<span class="faint tiny">Flags come from configured parameters — nursing judgment decides the response.</span>`) : ""}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-act="tab" data-tab="${k}">${l}</button>`).join("")}</div>
-    ${tab === "vitals" ? resVitals(r) : tab === "meds" ? resMeds(r) : tab === "notes" ? resNotes(r) : tab === "incidents" ? resIncidents(r) : tab === "care" ? resCare(r) : tab === "timeline" ? resTimeline(r) : resOverview(r)}
+    ${tab === "vitals" ? resVitals(r) : tab === "meds" ? resMeds(r) : tab === "notes" ? resNotes(r) : tab === "treatments" ? resTreatments(r) : tab === "assess" ? resAssess(r) : tab === "labs" ? resLabs(r) : tab === "orders" ? resOrders(r) : tab === "comms" ? resComms(r) : tab === "incidents" ? resIncidents(r) : tab === "care" ? resCare(r) : tab === "timeline" ? resTimeline(r) : resOverview(r)}
   </div>`;
 }
 function resOverview(r) {
@@ -3313,6 +3478,7 @@ function medpassView() {
     if (st !== "Pending" && st !== "Overdue") return `<button class="btn sm ghost" data-act="mardoc" data-rid="${r.id}" data-mid="${m.id}" data-t="${T}" data-st="Correction">Correct</button>`;
     return `<button class="btn sm pri" ${blocked ? "disabled title='Blocked by safety alert — hold and clarify'" : ""} data-act="give" data-rid="${r.id}" data-mid="${m.id}" data-t="${T}">Give</button><button class="btn sm" data-act="mardoc" data-rid="${r.id}" data-mid="${m.id}" data-t="${T}" data-st="Not given">Not given…</button>`; };
   return `<div class="page">
+    ${passResume(hid, T)}
     <div class="page-head"><div><h1>Med Pass</h1><div class="sub">${esc(hallName(hid))} · ${T} pass · go resident by resident. Tap a chip to update a profile.</div></div>
       <div class="actions"><a class="btn" href="#planner" data-act="plantime" data-t="${T}">${I.sort} Plan this pass</a><div class="seg" role="group" aria-label="Hall">${halls().map(h => `<button aria-pressed="${h.id === hid}" data-act="sethall" data-hall="${h.id}">${esc(h.name)}</button>`).join("")}</div></div></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="label">Pass time</span><div class="seg" role="group" aria-label="Pass time">${passTimes().map(t => { const it = passItems(hid, t); const pend = it.filter(x => !x.rec).length; return `<button aria-pressed="${t === T}" data-act="settime" data-t="${t}"><span class="mono">${t}</span> <span class="faint">${pend}/${it.length}</span></button>`; }).join("")}</div><span class="label">Order</span><div class="seg" role="group" aria-label="Order"><button aria-pressed="${S.passSort === "priority"}" data-act="passsort" data-v="priority">By priority</button><button aria-pressed="${S.passSort !== "priority"}" data-act="passsort" data-v="room">By room</button></div>
@@ -4595,6 +4761,7 @@ function aiTools() {
 async function sendChat(text) {
   if (!text.trim() || S.chatBusy) return;
   S.chat.push({ role: "user", content: text.trim() }); S.chatBusy = true; refreshChats();
+  if (!S.sample) { let ans; try { ans = copilotLocal(text); } catch (e) { console.warn(e); ans = "I could not read the records for that just now."; } S.chat.push({ role: "assistant", content: ans }); S.chatBusy = false; refreshChats(); return; }
   const ctxR = S.view === "ask" ? S.res[S.askRid] : S.view.startsWith("r-") ? S.res[S.view.slice(2)] : null;
   const ctx = ctxR ? `The nurse is asking in the context of ${rname(ctxR)} (${ctxR.id}, room ${rloc(ctxR)}) — check this resident's chart with the tools when relevant.` : S.view.startsWith("hall-") ? `The nurse is viewing ${hallName(S.view.slice(5))}.` : S.view === "medpass" ? `The nurse is in the middle of the ${S.passTime || currentPass()} med pass on ${hallName(S.hall)}.` : "";
   const sys = `${AI_RULES}\nYou are "Ask AI" inside Facet Care, a quick-reference helper for nurses on the floor. Signed-in user: ${S.session.name}, ${S.session.role}; tools return only what this role may see. ${ctx} Now: ${fmtDT(Date.now())}, ${shiftNow().name} shift.
@@ -4624,6 +4791,12 @@ function closeDrawer() { S.drawerOpen = false; renderDrawer(); }
 // Actions (delegated)
 // ======================================================================
 const ACT = {
+  copilotq: el => sendChat(el.dataset.q),
+  beginshift: async () => { const sh = shiftNow(), id = S.session.sid + "_" + shiftKeyNow(); if (await write(db => db.doc("shiftstart/" + id).set({ sid: S.session.sid, by: S.session.name, role: S.session.role, hall: myHall(), shift: sh.name, day: todayKey(sh.start), ts: Date.now() }), "Shift begun. Have a good one.")) audit("Began shift after the briefing", hallName(myHall()), sh.name); },
+  concernnew: el => concernModal(el.dataset.rid || (S.view.startsWith("r-") ? S.view.slice(2) : "")),
+  concernack: async el => { const c = (S.concerns || {})[el.dataset.id]; if (!c || !canTriage()) return; if (await write(db => db.doc("concerns/" + el.dataset.id).update({ status: c.status === "New" ? "Acknowledged" : c.status, ackBy: S.session.name, ackAt: Date.now(), history: [...(c.history || []), { what: "Acknowledged", by: S.session.name, ts: Date.now() }] }), "Acknowledged. The reporter can see you have it.")) audit("Acknowledged a concern", rname(S.res[c.rid]), c.kind); },
+  concernesc: async el => { const c = (S.concerns || {})[el.dataset.id]; if (!c || !canTriage()) return; if (await write(db => db.doc("concerns/" + el.dataset.id).update({ status: "Escalated to RN", history: [...(c.history || []), { what: "Escalated to RN", by: S.session.name, ts: Date.now() }] }), "Escalated to the RN")) audit("Escalated a concern to the RN", rname(S.res[c.rid]), c.kind); },
+  concernres: el => { const c = (S.concerns || {})[el.dataset.id]; if (!c || !canTriage()) return; openModal("Record follow-up", `<form class="form" data-form="concernfollow" id="cff" data-id="${esc(el.dataset.id)}"><div class="small muted">${esc(c.kind)} · ${esc(rname(S.res[c.rid]))} · reported by ${esc(c.by)}</div><div class="small">${esc(c.text)}</div><label class="field"><span>What you assessed and did</span><textarea id="cf-note" rows="3" maxlength="500" required placeholder="Your own assessment and actions. Chart the clinical note in the resident record."></textarea></label><label class="chk"><input type="checkbox" id="cf-done" checked> This concern is resolved</label></form>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" type="submit" form="cff">Save follow-up</button>`); },
   arrived: () => { try { localStorage.setItem("fc_arrived_" + S.session.sid, todayKey()); } catch {} render(); },
   anhall: el => { S.anHall = el.dataset.k; render(); },
   calweek: el => { S.calWeek = Math.max(0, Math.min(5, (S.calWeek || 0) + (+el.dataset.d))); S.calSugg = null; render(); },
@@ -4952,6 +5125,10 @@ document.addEventListener("keydown", ev => { if ((ev.metaKey || ev.ctrlKey) && e
 const v = id => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
 const chk = id => { const el = document.getElementById(id); return !!(el && el.checked); };
 const FORM = {
+  concernsave: async () => { const rid = v("cn-rid"), text = v("cn-text"), r = S.res[rid]; if (!r || !text) return; const urg = v("cn-urg");
+    if (await write(db => db.doc("concerns/" + uid("cn")).set({ rid, hall: r.hall, kind: v("cn-kind"), urgency: urg, text: text.slice(0, 500), sid: S.session.sid, by: S.session.name, role: S.session.role, ts: Date.now(), status: "New", history: [] }), urg === "Emergency" ? "Sent. Now call for the nurse and follow the emergency procedure." : "Sent to the nurse on this hall")) { audit("Reported a concern", rname(r), v("cn-kind") + " · " + urg); closeModal(); } },
+  concernfollow: async f => { const id = f.dataset.id, c = (S.concerns || {})[id], note = v("cf-note"); if (!c || !note || !canTriage()) return; const done = $("#cf-done").checked;
+    if (await write(db => db.doc("concerns/" + id).update({ status: done ? "Resolved" : (c.status === "New" ? "Acknowledged" : c.status), note: note.slice(0, 500), resolvedBy: done ? S.session.name : null, resolvedAt: done ? Date.now() : null, history: [...(c.history || []), { what: done ? "Resolved" : "Follow-up recorded", by: S.session.name, ts: Date.now() }] }), done ? "Concern resolved" : "Follow-up recorded")) { audit(done ? "Resolved a concern" : "Recorded concern follow-up", rname(S.res[c.rid]), c.kind); closeModal(); } },
   calsave: async () => { const title = v("ce-title"), date = v("ce-date"), a = v("ce-start"), b = v("ce-end"); if (!title || !date || !a || !b) return; if (b <= a) return ($("#ce-err").textContent = "The end time must be after the start time.");
     const withIds = [...document.querySelectorAll(".ce-with:checked")].map(x => x.value);
     if (await write(db => db.doc("calendar/" + uid("c")).set({ sid: S.session.sid, by: S.session.name, date, start: a, end: b, kind: v("ce-kind") || "meet", title: title.slice(0, 80), where: v("ce-where").slice(0, 60), with: withIds, ts: Date.now() }), "Event saved")) closeModal(); },

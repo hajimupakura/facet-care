@@ -255,6 +255,35 @@ async function legacySmoke(b) {
   await p.goto(BASE + "/app#analytics"); await p.waitForTimeout(900);
   check("Analytics shows trends from real history only", (await p.locator(".heat i").count()) === 56 && (await p.locator(".pf-strip.wk12 > div").count()) === 12 && /Trend lines need at least two saved days/.test(await body2()));
 
+  console.log("Phase 1 frontline");
+  await switchTo("cna"); await p.goto(BASE + "/app#myshift"); await p.waitForTimeout(900);
+  check("an STNA gets a start-of-shift briefing", (await p.locator(".shift-start").count()) === 1 && /Start of your/.test(await p.locator(".shift-start").innerText()));
+  await p.locator("[data-act=beginshift]").click(); await p.waitForTimeout(900);
+  check("acknowledging the briefing begins the shift", db.rows("shiftstart").some(x => x.data.sid === "cna") && (await p.locator(".shift-start").count()) === 0 && (await p.locator(".shift-begun").count()) === 1);
+  await p.locator("[data-act=concernnew]").first().click(); await p.waitForTimeout(400); await p.selectOption("#cn-rid", { index: 2 }); await p.selectOption("#cn-kind", "Skin change"); await p.selectOption("#cn-urg", "Urgent"); await p.fill("#cn-text", "Red area on the left heel during morning care"); await p.click("button[form=cnf]"); await p.waitForTimeout(900);
+  const cn = db.rows("concerns").find(c => c.data.sid === "cna");
+  check("an STNA reports a concern and cannot resolve it", !!cn && cn.data.status === "New" && cn.data.hall === "100" && (await tryDb("concerns/" + cn.id, "update", { status: "Resolved" })) === "not_granted", cn ? cn.data.status : "none");
+  await switchTo("lpn"); await p.goto(BASE + "/app#myshift"); await p.waitForTimeout(900); await p.locator('[data-act=myhall][data-hall="100"]').first().click(); await p.waitForTimeout(700);
+  await p.locator(`[data-act=concernack][data-id="${cn.id}"]`).click(); await p.waitForTimeout(800); await p.locator(`[data-act=concernesc][data-id="${cn.id}"]`).click(); await p.waitForTimeout(800);
+  check("the LPN acknowledges and escalates the concern", db.store.get("concerns\u0000" + cn.id).data.status === "Escalated to RN" && db.store.get("concerns\u0000" + cn.id).data.history.length === 2);
+  await p.goto(BASE + "/app#medpass"); await p.waitForTimeout(900);
+  const prInfo = await p.evaluate(async () => { const d = await window.claude.use("db"); return { note: document.querySelectorAll(".pass-resume").length, pending: document.querySelectorAll("[data-act=give]").length, h1: (document.querySelector(".page h1") || {}).textContent }; });
+  check("the med pass page offers a pick-up note only when a pass is partly documented", prInfo.h1 === "Med Pass" && prInfo.note <= 1, JSON.stringify(prInfo));
+  await switchTo("rn"); await p.goto(BASE + "/app#myshift"); await p.waitForTimeout(900);
+  await p.locator(`[data-act=concernres][data-id="${cn.id}"]`).click(); await p.waitForTimeout(400); await p.fill("#cf-note", "Assessed heel, blanchable redness, offloaded and added to skin checks"); await p.click("button[form=cff]"); await p.waitForTimeout(900);
+  check("the RN records follow-up and resolves the concern", db.store.get("concerns\u0000" + cn.id).data.status === "Resolved" && /Assessed heel/.test(db.store.get("concerns\u0000" + cn.id).data.note));
+  await p.goto(BASE + "/app#r-" + cn.data.rid); await p.waitForTimeout(800); const tabN = await p.locator("[data-act=tab]").count();
+  for (const t of ["treatments", "assess", "labs", "orders", "comms"]) { await p.locator(`[data-act=tab][data-tab="${t}"]`).click(); await p.waitForTimeout(350); }
+  check("Resident 360 has treatments, assessments, labs, orders and communication tabs", tabN >= 12 && /Red area on the left heel/.test(await body2()), tabN + " tabs");
+  await p.goto(BASE + "/app#copilot"); await p.waitForTimeout(700); await p.locator('[data-act=copilotq]').first().click(); await p.waitForTimeout(900);
+  const ans = await p.locator(".chat").first().innerText();
+  check("the Copilot answers from the records and says it is scripted", /From the record/i.test(ans) && /Sources:/i.test(ans) && /not a live clinical AI/i.test(ans), ans.slice(0, 80));
+  await p.goto(BASE + "/app#scenarios"); await p.waitForTimeout(700); const scN = await p.locator(".scn").count();
+  await p.goto(BASE + "/app#safeguards"); await p.waitForTimeout(700);
+  check("guided scenarios and the safeguards page are there", scN === 10 && /Implemented in this demonstration/i.test(await body2()) && /Planned for production/i.test(await body2()));
+  await switchTo("admin");
+  check("the Administrator cannot read clinical concerns", (await p.evaluate(async () => (await (await window.claude.use("db")).collection("concerns").get()).size)) === 0);
+
   console.log("Session");
   await p.reload(); await p.waitForTimeout(3000); check("still signed in after reload", (await p.locator("nav.rail").count()) > 0);
   await p.locator("[data-act=menu]").click(); await p.waitForTimeout(200); await p.locator("[data-act=signout]").click(); await p.waitForTimeout(1500);

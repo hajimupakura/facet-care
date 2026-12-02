@@ -168,6 +168,20 @@ select public._fc_login('don@facet.demo'); set local role authenticated;
 select public._fc_expect('the DON cannot change the Administrator''s event', $q$update public.docs set data = jsonb_set(data, '{title}', '"y"') where collection = 'calendar' and id = '_c2'$q$, 'denied');
 reset role;
 
+-- Concerns from the floor and beginning a shift (0007).
+select public._fc_login('cna@facet.demo'); set local role authenticated;
+select public._fc_expect('STNA reports a concern', $q$insert into public.docs (collection, id, data) values ('concerns', '_k1', '{"sid":"cna","rid":"r001","status":"New","kind":"Skin change","text":"x"}')$q$, 'ok');
+select public._fc_expect('STNA cannot resolve the concern', $q$update public.docs set data = jsonb_set(data, '{status}', '"Resolved"') where collection = 'concerns' and id = '_k1'$q$, 'denied');
+select public._fc_expect('STNA begins their own shift', $q$insert into public.docs (collection, id, data) values ('shiftstart', '_b1', '{"sid":"cna","shift":"Day"}')$q$, 'ok');
+select public._fc_expect('STNA cannot begin a shift for someone else', $q$insert into public.docs (collection, id, data) values ('shiftstart', '_b2', '{"sid":"lpn","shift":"Day"}')$q$, 'denied');
+reset role;
+select public._fc_login('lpn@facet.demo'); set local role authenticated;
+select public._fc_expect('LPN acknowledges the concern', $q$update public.docs set data = jsonb_set(data, '{status}', '"Acknowledged"') where collection = 'concerns' and id = '_k1'$q$, 'ok');
+reset role;
+select public._fc_login('admin@facet.demo'); set local role authenticated;
+select public._fc_expect('Administrator does not see clinical concerns', $q$select 1 from public.docs where collection = 'concerns' and id = '_k1'$q$, 'denied');
+reset role;
+
 -- A person holding two roles gets both; a deactivated account gets nothing.
 update public.staff set data = data || '{"roles":["CNA","Med Tech"]}' where id = 'cna';
 select public._fc_login('cna@facet.demo'); set local role authenticated;
