@@ -21,6 +21,7 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "  ok  " : "  FAI
 async function legacySmoke(b) {
   console.log("Earlier database layout (before the structured-tables migration)");
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } });
+  if (process.env.E2E_TIME) await ctx.addInitScript(off => { const D = Date; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } }; }, new Date(process.env.E2E_TIME).getTime() - Date.now()); // shift the page clock: some checks need a shift that is under way (use a time earlier than now, e.g. yesterday 13:30, so the test sign-in stays valid)
   const db = await fake.install(ctx, { url: SB, seed: { config: seed.config, staff: seed.staff }, legacy: true });
   const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
   await p.goto(BASE + "/app"); await p.waitForTimeout(3000);
@@ -36,6 +37,7 @@ async function legacySmoke(b) {
 (async () => {
   const b = await chromium.launch(); const errs = [];
   const ctx = await b.newContext({ viewport: { width: 1400, height: 950 } });
+  if (process.env.E2E_TIME) await ctx.addInitScript(off => { const D = Date; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } }; }, new Date(process.env.E2E_TIME).getTime() - Date.now()); // shift the page clock: some checks need a shift that is under way (use a time earlier than now, e.g. yesterday 13:30, so the test sign-in stays valid)
   const db = await fake.install(ctx, { url: SB, seed: { config: seed.config, staff: seed.staff } });   // an empty facility: only the sign-in directory
   const p = await ctx.newPage(); p.on("pageerror", e => errs.push(e.message));
   p.on("console", m => { if (m.type() === "error" && !/ERR_|Failed to load|WebSocket|realtime|403/i.test(m.text())) errs.push(m.text().slice(0, 200)); });
@@ -306,7 +308,10 @@ async function legacySmoke(b) {
   const myEv = [...db.store.entries()].filter(([k, v]) => k.startsWith("calendar\u0000") && v.data.title === "Wound care class").map(([, v]) => v.data);
   check("a nurse adds her own event without inviting leaders", withN === 0 && myEv.length === 1 && myEv[0].sid === "lpn", JSON.stringify({ withN, n: myEv.length }));
   check("a nurse cannot add an event to someone else's calendar", (await tryDb("calendar/x-other", "set", { sid: "rn", by: "x", date: "2026-12-02", start: "09:00", end: "10:00", kind: "meet", title: "Not mine" })) === "not_granted");
-  await p.goto(BASE + "/app#myshift"); await p.waitForTimeout(900); check("the LPN sees the shift summary panel", (await p.locator("#lpn-panel .xp-actions a").count()) >= 4);
+  await p.goto(BASE + "/app#myshift"); await p.waitForTimeout(900); const sgp = await p.evaluate(() => ({ stats: document.querySelectorAll("#lpn-panel .sg-stat").length, plan: document.querySelectorAll("#lpn-panel .sg-plan li").length, work: document.querySelectorAll("#lpn-panel .sg-work").length, checks: document.querySelectorAll("#lpn-panel .sg-checks input").length }));
+  check("the LPN home page shows flags, workload and the shift plan from the records", sgp.stats === 5 && sgp.plan >= 2 && sgp.work >= 1 && sgp.checks === 0, JSON.stringify(sgp));
+  await p.fill("#sig-q", "What should I do next?"); await p.click(".sg-ask button[type=submit]"); await p.waitForTimeout(1500);
+  check("a question from the home page opens Facet Copilot with an answer", (await h1()) === "Facet Copilot" && /What should I do next/.test(await p.locator(".page").innerText()), await h1());
   await switchTo("rn"); await p.goto(BASE + "/app#myshift"); await p.waitForTimeout(900); check("the RN does not get the LPN panel", (await p.locator("#lpn-panel").count()) === 0);
   await switchTo("cna"); check("the STNA has My Schedule in the menu", (await p.locator('nav.rail a[href="#schedule"]').count()) === 1);
   await switchTo("don"); await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(1000);
