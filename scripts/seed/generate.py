@@ -51,10 +51,15 @@ STAFF = [
     ("cna", "Jordan Ellis, STNA", "CNA", "100"),
     ("therapy", "Renee Castillo, PT", "Clinical Staff", None),
 ]
+# Usual rota per person (0 = Sunday). Leaders keep a calendar instead. The schedule page reads this from the staff record.
+SCHED = {"rn": ([1, 2, 3, 4, 5], "Day"), "lpn": ([0, 1, 2, 4, 5], "Day"), "lpn2": ([2, 3, 4, 5, 6], "Day"), "medtech": ([1, 3, 4, 5, 6], "Day"), "cna": ([1, 2, 3, 4, 5], "Day"), "therapy": ([1, 2, 3, 4, 5], "Day"),
+         "s-aisha": ([1, 2, 3, 6, 0], "Evening"), "s-marcus": ([0, 2, 3, 4, 6], "Evening"), "s-lena": ([1, 2, 4, 5, 6], "Day"), "s-devon": ([1, 2, 3, 4, 5], "Day"), "s-keisha": ([0, 1, 2, 5, 6], "Evening"),
+         "s-omar": ([0, 1, 3, 4, 5], "Evening"), "s-ruth": ([0, 1, 2, 3, 4], "Night"), "s-paul": ([2, 3, 4, 5, 6], "Night"), "s-hannah": ([1, 2, 3, 4, 5], "Day"), "s-jade": ([0, 3, 4, 5, 6], "Night")}
+def sched(sid): return {"sched": {"days": SCHED[sid][0], "shift": SCHED[sid][1]}} if sid in SCHED else {}
 staff_ids = []
 for sid, name, role, hall in STAFF:
     email = f"{sid}@facet.demo"
-    w("staff", sid, {"email": email, "name": name, "role": role, "hall": hall, "pw": ph(email), "active": True, "demo": True})
+    w("staff", sid, {"email": email, "name": name, "role": role, "hall": hall, "pw": ph(email), "active": True, "demo": True, **sched(sid)})
     staff_ids.append(sid)
 def EXTRA_STAFF(sid, name, role, hall):
     return {"email": f"{sid}@facet.demo", "name": name, "role": role, "hall": hall, "pw": "", "active": True, "demo": False}
@@ -63,7 +68,7 @@ for sid, name, role, hall in [("s-aisha", "Aisha Bello, LPN", "LPN", "400"), ("s
                               ("s-devon", "Devon Price, RN", "RN", "300"), ("s-keisha", "Keisha Tran, CMT", "Med Tech", "400"), ("s-omar", "Omar Siddiq, LPN", "LPN", "200"),
                               ("s-ruth", "Ruth Kimani, STNA", "CNA", "300"), ("s-paul", "Paul Nguyen, RN", "RN", "100"), ("s-hannah", "Hannah Brooks, STNA", "CNA", "400"),
                               ("s-jade", "Jade Morrison, LPN", "LPN", "300")]:
-    w("staff", sid, EXTRA_STAFF(sid, name, role, hall))
+    w("staff", sid, {**EXTRA_STAFF(sid, name, role, hall), **sched(sid)})
 NURSE_BY_HALL = {"100": "Grace Lindqvist, RN", "200": "Miguel Arroyo, LPN", "300": "Corinne Vale, CMT", "400": "Tasha Brennan, LPN"}
 LICENSED_BY_HALL = {**NURSE_BY_HALL, "300": "Devon Price, RN"}   # notes, assessments and order verification need a licensed nurse
 

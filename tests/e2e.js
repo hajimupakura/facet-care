@@ -284,6 +284,38 @@ async function legacySmoke(b) {
   await switchTo("admin");
   check("the Administrator cannot read clinical concerns", (await p.evaluate(async () => (await (await window.claude.use("db")).collection("concerns").get()).size)) === 0);
 
+  console.log("Portraits, Med Pass list, My Schedule, role panels");
+  await switchTo("lpn"); await p.goto(BASE + "/app#medpass"); await p.waitForTimeout(900); await p.locator('[data-act=sethall][data-hall="100"]').first().click(); await p.waitForTimeout(500);
+  await p.locator(".mp-card").nth(1).click(); await p.waitForTimeout(600);
+  const marCount = () => [...db.store.keys()].filter(k => k.startsWith("mar\u0000") || k.startsWith("mar_entries\u0000")).length; const mar0 = marCount();
+  const mp = await p.evaluate(() => ({ rows: document.querySelectorAll(".mp-row").length, faces: [...document.querySelectorAll(".mp-row .face img")].map(i => i.alt), cards: document.querySelectorAll(".mp-card").length, open: document.querySelectorAll(".mp-row.open").length }));
+  check("Med Pass lists one row per resident with pass cards", mp.rows > 5 && mp.cards >= 3 && mp.open <= 1, JSON.stringify({ rows: mp.rows, cards: mp.cards, open: mp.open }));
+  check("portraits are labelled as AI-generated fictional residents", mp.faces.length > 3 && mp.faces.every(a => /AI-generated portrait of fictional resident/.test(a)), String(mp.faces.length));
+  await p.locator(".mp-row:not(.open) [data-act=passopen]").first().click(); await p.waitForTimeout(500);
+  check("opening a resident shows their doses and marks nothing", (await p.locator(".mp-row.open .mar-row").count()) > 0 && (await p.locator(".mp-row.open").count()) === 1 && marCount() === mar0);
+  await p.fill("#mp-q", "zzzz"); await p.waitForTimeout(200); const hid0 = await p.locator(".mp-row:not([hidden])").count(); await p.fill("#mp-q", ""); await p.waitForTimeout(200);
+  check("Med Pass search filters the list", hid0 === 0 && (await p.locator(".mp-row:not([hidden])").count()) === mp.rows);
+  await p.locator('[data-act=passtab][data-v="done"]').click(); await p.waitForTimeout(400);
+  check("the Completed filter shows only completed residents", (await p.locator(".mp-row:not(.k-done)").count()) === 0);
+  await p.locator('[data-act=passtab][data-v="all"]').click(); await p.waitForTimeout(300);
+  await p.goto(BASE + "/app#r-r001"); await p.waitForTimeout(800); check("the resident page shows the portrait", (await p.locator(".rhead .face.lg img").count()) === 1);
+  await p.goto(BASE + "/app#schedule"); await p.waitForTimeout(900);
+  check("My Schedule shows the rota from the staff record", (await h1()) === "My Schedule" && (await p.locator(".sch-shift").count()) >= 4 && /Usual rota/i.test(await p.locator(".schpage").innerText()));
+  await p.locator(".schpage [data-act=calnew]").click(); await p.waitForTimeout(400); const withN = await p.locator(".ce-with").count();
+  await p.fill("#ce-title", "Wound care class"); await p.click("button[form=cef]"); await p.waitForTimeout(900);
+  const myEv = [...db.store.entries()].filter(([k, v]) => k.startsWith("calendar\u0000") && v.data.title === "Wound care class").map(([, v]) => v.data);
+  check("a nurse adds her own event without inviting leaders", withN === 0 && myEv.length === 1 && myEv[0].sid === "lpn", JSON.stringify({ withN, n: myEv.length }));
+  check("a nurse cannot add an event to someone else's calendar", (await tryDb("calendar/x-other", "set", { sid: "rn", by: "x", date: "2026-12-02", start: "09:00", end: "10:00", kind: "meet", title: "Not mine" })) === "not_granted");
+  await p.goto(BASE + "/app#myshift"); await p.waitForTimeout(900); check("the LPN sees the shift summary panel", (await p.locator("#lpn-panel .xp-actions a").count()) >= 4);
+  await switchTo("rn"); await p.goto(BASE + "/app#myshift"); await p.waitForTimeout(900); check("the RN does not get the LPN panel", (await p.locator("#lpn-panel").count()) === 0);
+  await switchTo("cna"); check("the STNA has My Schedule in the menu", (await p.locator('nav.rail a[href="#schedule"]').count()) === 1);
+  await switchTo("don"); await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(1000);
+  check("the DON sees the executive panel and no schedule link", (await p.locator("#don-panel .xp-cards a").count()) === 4 && (await p.locator('nav.rail a[href="#schedule"]').count()) === 0);
+  await p.selectOption('#don-panel select[data-k="donHall"]', "200"); await p.waitForTimeout(600);
+  check("the hall filter narrows the executive panel", (await p.locator("#don-panel .xp-cards a strong").first().textContent()).trim() === "25" && (await p.locator("#don-panel .xp-halls > a").count()) === 1);
+  await switchTo("adon"); await p.goto(BASE + "/app#dashboard"); await p.waitForTimeout(1000);
+  check("the ADON sees the operational panel", (await p.locator("#adon-panel .xp-cards a").count()) === 6 && (await p.locator("#don-panel").count()) === 0);
+
   console.log("Session");
   await p.reload(); await p.waitForTimeout(3000); check("still signed in after reload", (await p.locator("nav.rail").count()) > 0);
   await p.locator("[data-act=menu]").click(); await p.waitForTimeout(200); await p.locator("[data-act=signout]").click(); await p.waitForTimeout(1500);

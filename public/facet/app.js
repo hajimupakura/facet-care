@@ -321,6 +321,7 @@ function shell() {
   const nav = [
     myShiftAllowed() ? ["myshift", "Command Center", I.me, 0] : null,
     ["rn", "lpn", "medtech", "stna", "therapy"].includes(roleKind()) ? ["myday", "My Day", I.clip, 0] : null,
+    ["rn", "lpn", "medtech", "stna", "therapy"].includes(roleKind()) ? ["schedule", "My Schedule", I.sheet, 0] : null,
     ["floorplan", "Floor Plan", I.grid, 0],
     roleKind() !== "admin" ? ["copilot", "Facet Copilot", I.spark, 0] : null,
     roleKind() === "leader" ? null : ["dashboard", "Facility overview", I.home, urgentCt],
@@ -881,7 +882,7 @@ function myShiftView() {
   const rv = shiftReview(m), endSoon = m.sh.end - now < 90 * MIN;
   const convo = MS.convo.slice(-6).map(c => `<div class="msg ${c.who}"><div>${esc(c.text)}</div><time>${fmtT(c.ts)}</time></div>`).join("") || `<div class="msg ai"><div>${esc(briefingText(m))}</div><time>${fmtT(now)}</time></div>`;
   const listening = MS.listening;
-  return `<div class="page myshift">${shiftStartCard()}${concernBar()}
+  return `<div class="page myshift">${shiftStartCard()}${concernBar()}${lpnPanel(m)}
   <section class="ms-hero">
     <div class="ms-greet">
       <div class="faint small">${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })} · ${esc(m.sh.name)} shift ${fmtT(m.sh.start)}–${fmtT(m.sh.end)}</div>
@@ -1276,6 +1277,10 @@ function nosDemoDocs(SM = S.staff) {
   [0, 1, 2, 3, 4].forEach(n => CE("don", n, "07:00", "07:30", "huddle", "Morning huddle", { with: ["adon"], where: "Nurses' station" }));
   CE("don", 0, "10:00", "11:00", "meet", "Falls review", { with: ["adon"] }); CE("don", 1, "14:00", "16:00", "focus", "Care plan audits"); CE("don", 2, "09:00", "10:30", "floor", "Rounds on two halls"); CE("don", 3, "12:30", "14:00", "meet", "QAPI committee", { with: ["adon", "admin"] });
   CE("adon", 1, "09:00", "11:00", "floor", "Wound rounds"); CE("adon", 2, "10:00", "12:00", "focus", "Schedule build"); CE("admin", 0, "09:00", "10:00", "meet", "Census and referrals"); CE("admin", 2, "14:00", "15:00", "floor", "Fire-safety walk"); CE("admin", 4, "10:00", "11:30", "ext", "Board meeting");
+  // floor staff keep their own events on My Schedule
+  CE("lpn", 1, "07:15", "07:30", "huddle", "Team huddle", { where: "Nurses' station" }); CE("lpn", 2, "13:00", "13:45", "meet", "Care plan review", { where: "Conference room" }); CE("lpn", 4, "11:00", "11:30", "ext", "Provider visit · rounds");
+  CE("rn", 1, "07:15", "07:30", "huddle", "Team huddle", { where: "Nurses' station" }); CE("rn", 3, "13:30", "14:30", "meet", "Skills fair · wound care", { where: "Training room" });
+  CE("cna", 2, "14:00", "14:30", "meet", "Safe transfers refresher", { where: "Training room" }); CE("lpn2", 3, "10:00", "10:30", "meet", "Memory care team meeting"); CE("medtech", 2, "07:15", "07:30", "huddle", "Team huddle");
   return out;
 }
 async function nosSeed(force, SM) {
@@ -1315,9 +1320,9 @@ const ROLE_INFO = {
 const ROLE_NAV = {
   admin: ["safeguards", "scenarios", "dashboard", "floorplan", "brief", "availability", "calendar", "standup", "messages", "desk", "shifts", "kudos", "quality", "survey", "analytics", "training", "hub", "processes", "orientation", "admin", "myshift"],
   lpn: null,
-  medtech: ["copilot", "safeguards", "scenarios", "myshift", "myday", "floorplan", "availability", "planner", "medpass", "checkoff", "tasks", "monitor", "docs", "templates", "ask", "messages", "desk", "shifts", "kudos", "training", "performance", "hub", "processes", "duties-nurse", "orientation"],
-  stna: ["copilot", "safeguards", "scenarios", "myshift", "myday", "floorplan", "availability", "checkoff", "tasks", "monitor", "ask", "messages", "desk", "shifts", "kudos", "training", "performance", "hub", "processes", "duties-stna", "orientation"],
-  therapy: ["copilot", "safeguards", "scenarios", "myshift", "myday", "floorplan", "availability", "docs", "templates", "tasks", "ask", "messages", "desk", "shifts", "kudos", "training", "hub", "processes", "orientation"],
+  medtech: ["copilot", "safeguards", "scenarios", "myshift", "myday", "schedule", "floorplan", "availability", "planner", "medpass", "checkoff", "tasks", "monitor", "docs", "templates", "ask", "messages", "desk", "shifts", "kudos", "training", "performance", "hub", "processes", "duties-nurse", "orientation"],
+  stna: ["copilot", "safeguards", "scenarios", "myshift", "myday", "schedule", "floorplan", "availability", "checkoff", "tasks", "monitor", "ask", "messages", "desk", "shifts", "kudos", "training", "performance", "hub", "processes", "duties-stna", "orientation"],
+  therapy: ["copilot", "safeguards", "scenarios", "myshift", "myday", "schedule", "floorplan", "availability", "docs", "templates", "tasks", "ask", "messages", "desk", "shifts", "kudos", "training", "hub", "processes", "orientation"],
 };
 const navAllowed = id => { const k = roleKind(), list = ROLE_NAV[k]; if (id.startsWith("hall-")) return k !== "admin" || true; if (!list) return id !== "quality" || k !== "lpn" ? true : true; return list.includes(id); };
 
@@ -1403,6 +1408,7 @@ function leaderView() {
 
   return `<div class="page myshift leader">${roleHero(S.session.role === "DON" ? "Director of Nursing" : "Assistant Director of Nursing", "facility view", `<div class="ms-status s-${status}"><div><div class="ms-pill">${crit ? `${crit} resident${crit > 1 ? "s" : ""} in an emergency range` : status === "slight" ? "Items need a leadership decision" : "Building is steady"}</div><div class="small faint" style="margin-top:6px">${census} residents · ${halls().length} halls · ${esc(shiftNow().name)} shift</div></div></div>`)}
     ${demoBanner()}
+    ${S.session.role === "DON" ? donPanel(L) : S.session.role === "ADON" ? adonPanel(L, ft, udas, shiftsToday, unverified, prn, unanswered) : ""}
     ${arrivalStrip()}
     <nav class="lead-gos" aria-label="Leadership shortcuts">${go("#standup", I.list, "Morning Meeting", "", "")}${goBtn(I.check, "Nurse review", sum("review"), "warn")}${go("#incidents", I.alert, "Incidents", L.inc24.length, "warn")}${go("#shifts", I.grid, "Staffing", L.unfilled.length, "warn")}${go("#survey", I.clip, "Survey Ready", highRisk.length, "bad")}</nav>
 
@@ -2264,7 +2270,7 @@ function calendarView() {
     </aside></div></div>`;
 }
 function calEventModal(date, h) {
-  const L = leaders3().filter(p => p.id !== S.session.sid);
+  const L = isLeader() ? leaders3().filter(p => p.id !== S.session.sid) : [];
   openModal("Add event", `<form class="form" data-form="calsave" id="cef"><label class="field"><span>Title</span><input type="text" id="ce-title" maxlength="80" required placeholder="e.g. Falls review"></label>
     <div class="fgrid"><label class="field"><span>Date</span><input type="date" id="ce-date" value="${date || todayKey()}" required></label><label class="field"><span>Starts</span><input type="time" id="ce-start" value="${pad(h || 9)}:00" required></label><label class="field"><span>Ends</span><input type="time" id="ce-end" value="${pad((h || 9) + 1)}:00" required></label></div>
     <div class="fgrid"><label class="field"><span>Type</span><select id="ce-kind">${Object.entries(CAL_KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label><label class="field"><span>Where (optional)</span><input type="text" id="ce-where" maxlength="60"></label></div>
@@ -2490,6 +2496,7 @@ function view() {
   if (v === "brief") return briefView();
   if (v === "availability") return availabilityView();
   if (v === "calendar") return calendarView();
+  if (v === "schedule") return scheduleView();
   if (v === "copilot") return copilotView();
   if (v === "safeguards") return safeguardsView();
   if (v === "scenarios") return scenariosView();
@@ -2603,7 +2610,7 @@ function residentCard(r) {
   const tasks = tasksList().filter(k => k.rid === r.id && !taskDoneRec(k)).length;
   const lv = lastVitalsTs(r);
   return `<a class="rcard stripe s${t}" href="#r-${r.id}" style="text-decoration:none">
-    <div class="rc-top"><span class="rc-room">${esc(rloc(r))}</span><div class="rc-name">${esc(r.last)}, ${esc(r.first)} <span class="faint small" style="font-weight:400">${age(r.dob)}${esc(r.sex)}</span></div></div>
+    <div class="rc-top">${facetFace(r)}<span class="rc-room">${esc(rloc(r))}</span><div class="rc-name">${esc(r.last)}, ${esc(r.first)} <span class="faint small" style="font-weight:400">${age(r.dob)}${esc(r.sex)}</span></div></div>
     <div class="rc-tags"><span class="tag code">${esc(r.code)}</span>${(r.allergies || []).filter(x => x !== "NKDA").map(x => `<span class="tag allergy">${esc(x)}</span>`).join("")}${r.fallRisk === "High" ? '<span class="tag warn">High fall risk</span>' : ""}${(r.flags || []).slice(0, 2).map(f => `<span class="tag warn">${esc(f)}</span>`).join("")}</div>
     ${a ? `<div class="small">${sevChip(a.tier)} <b>${esc(a.label)}</b> <span class="muted">${esc(a.detail)}</span></div>` : `<div class="small faint">No active flags</div>`}
     <div class="rc-foot"><span>${can("meds") ? `Meds due ${T}: <b class="mono">${due}</b>` : ""}</span><span>Tasks: <b class="mono">${tasks}</b></span><span>Vitals ${lv ? ago(lv) : "—"}</span></div></a>`;
@@ -2647,7 +2654,7 @@ function residentView(rid) {
   return `<div class="page">
     <div><a href="#hall-${r.hall}" class="small">← ${esc(hallName(r.hall))}</a></div>
     <section class="panel"><div class="rhead">
-      <div class="avatar big-av" aria-label="No photo on file">${esc(initials(r))}</div>
+      ${facetFace(r, "lg")}
       <div style="display:flex;flex-direction:column;gap:6px;min-width:0"><h1>${esc(r.first)} ${esc(r.last)} <span class="faint" style="font-size:1rem;font-weight:500">· fictional</span></h1>
         <div class="muted"><span class="mono">${esc(rloc(r))}</span> · ${esc(hallName(r.hall))} · ${age(r.dob)} y ${esc(r.sex)} · DOB ${fmtD(r.dob)} · admitted ${fmtD(r.admit)}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">${al[0] ? sevChip(al[0].tier) : sevChip(0)}${newsChip(r)}${chipBar(r, canQuick())}</div></div>
@@ -2745,25 +2752,193 @@ function resTimeline(r) {
 // ======================================================================
 // Med pass
 // ======================================================================
+// ======================================================================
+// Portraits, Med Pass list, My Schedule and role summary panels
+// Brought over from the owner's v7/v8/v9 concept files and two design
+// images, rebuilt on the live records. Portraits are AI-generated faces
+// of fictional residents; a face is shown only while the record still
+// carries the name it was made for.
+// ======================================================================
+const PORTRAITS = {"r001": "Howard Pennington", "r002": "Norma Dempsey", "r003": "Betty Barlow", "r004": "Fern Vickers", "r005": "Joan Bauer", "r006": "Howard Langley", "r007": "Floyd Oakley", "r008": "Evelyn Sinclair", "r009": "Arlene Vandermeer", "r010": "Gloria Hollis", "r011": "Gloria Overby", "r012": "Fern Sheffield", "r013": "Elmer Dunmore", "r014": "Frances Kendrick", "r015": "Rosalie Fairbanks", "r016": "Pearl Isley", "r017": "Elmer Sutter", "r018": "Lester Fenwick", "r019": "Betty Yates", "r020": "Opal Lindell", "r021": "Wilma Ellery", "r022": "Harold Ingram", "r023": "Arlene Winslow", "r024": "Agnes Ramsey", "r025": "Lois Ashby", "r026": "Marilyn Grissom", "r027": "Lester Eckert", "r028": "Mae Radford", "r029": "Francis Kowalski", "r030": "Francis Norwood", "r031": "Wendell Quarles", "r032": "Evelyn Garber", "r033": "Shirley Lambert", "r034": "Phyllis Whitlock", "r035": "Hazel Tolliver", "r036": "Clara Lockhart", "r037": "Beverly Pemberton", "r038": "Beverly Kettering", "r039": "Agnes Merritt", "r040": "Phyllis Jennings", "r041": "Bernice Emory", "r042": "Norman Farrow", "r043": "Thelma Thackeray", "r044": "Kenneth Pruitt", "r045": "Lorraine Mercer", "r046": "Marilyn Vance", "r047": "Carol Zimmer", "r048": "Frances Goodwin", "r049": "Lorraine Waverly", "r050": "Donald Halverson", "r051": "Howard Bellamy", "r052": "Phyllis Ivers", "r053": "Kenneth Gentry", "r054": "Wendell Albright", "r055": "Frances Kessler", "r056": "Earl Kincaid", "r057": "Dorothy Faulkner", "r058": "Betty Upton", "r059": "Shirley Langdon", "r060": "Evelyn Oberlin", "r061": "Hazel Quimby", "r062": "Fern Nadler", "r063": "Norman Ives", "r064": "Phyllis Hensley", "r065": "Carol Yoder", "r070": "Vernon Cheswick", "r072": "Bernard Voss", "r073": "Ralph Jarvis", "r080": "Kenneth Fairchild", "r082": "Elmer Fulton", "r087": "Howard Nolan", "r088": "Ivan Jessup", "r089": "Bernard Hadley", "r091": "Harold Esterly", "r092": "Eugene Maddox", "r094": "Walter Delacroix", "r096": "Melvin Caldwell"};
+const hasFace = r => !!(r && PORTRAITS[r.id] && PORTRAITS[r.id] === r.first + " " + r.last);
+function facetFace(r, size = "") {
+  if (!r) return "";
+  return hasFace(r) ? `<span class="face ${size}" title="AI-generated portrait of a fictional resident"><img src="/facet/portraits/${esc(r.id)}.jpg" alt="AI-generated portrait of fictional resident ${esc(r.first)} ${esc(r.last)}" loading="lazy" decoding="async"></span>`
+    : `<span class="face ${size} none" aria-label="No photo on file">${esc(initials(r))}</span>`;
+}
+
+// ---------- Med Pass: one row per resident ----------
+const MP_NOTGIVEN = ["Refused", "Held", "Not available", "Omitted", "Not given"];
+const MP_LABEL = { done: "Complete", late: "Overdue", upcoming: "Not started", partial: "In progress", due: "Due now" };
+function passModel(hid, T) {
+  const open = Date.now() >= slotTs(T) - 60 * MIN, by = {};
+  passItems(hid, T).forEach(it => (by[it.r.id] = by[it.r.id] || { r: it.r, items: [] }).items.push(it));
+  return Object.values(by).map(x => { const n = x.items.length, rec = x.items.filter(i => i.rec).length, ng = x.items.filter(i => i.rec && MP_NOTGIVEN.includes(i.rec.status)).length, late = x.items.filter(i => !i.rec && i.st === "Overdue").length;
+    return { ...x, n, rec, ng, late, k: rec === n ? "done" : late ? "late" : !open ? "upcoming" : rec ? "partial" : "due" }; });
+}
+function marActBtns(r, m, T, st, fl) {
+  if (!can("mar")) return ""; const blocked = fl.some(f => f.lvl === "block");
+  if (st !== "Pending" && st !== "Overdue") return `<button class="btn sm ghost" data-act="mardoc" data-rid="${r.id}" data-mid="${m.id}" data-t="${T}" data-st="Correction">Correct</button>`;
+  return `<button class="btn sm pri" ${blocked ? "disabled title='Blocked by safety alert — hold and clarify'" : ""} data-act="give" data-rid="${r.id}" data-mid="${m.id}" data-t="${T}">Give</button><button class="btn sm" data-act="mardoc" data-rid="${r.id}" data-mid="${m.id}" data-t="${T}" data-st="Not given">Not given…</button>`;
+}
+function marRows(r, items, T) { const actBtns = marActBtns; return items.map(({ m, st, rec }) => { const fl = medFlags(r, m); return `<div class="mar-row"><div class="mar-med"><b>${esc(m.name)}</b> ${esc(m.dose)} <span class="faint">${esc(m.route)} · ${esc(m.freq)}</span><div class="faint small">${esc(m.indication)}</div>${!rec ? (() => { const pp = doseDue(m, T); return pp.badges.length ? `<div class="prio">${pp.badges.map(x => `<span class="sev ${x.cls}">${esc(x.t)}</span><span class="small muted">${esc(x.d)}</span>`).join("")}${pp.tc ? `<span class="small mono" style="${pp.late ? "color:var(--urgent);font-weight:700" : ""}">give by ${fmtT(pp.giveBy)}</span>` : ""}</div>` : ""; })() : ""}${fl.map(f => `<div class="flag ${f.lvl}">${f.lvl === "block" ? "⛔" : "⚠"} ${esc(f.text)}</div>`).join("")}${rec ? `<div class="small muted" style="margin-top:3px">${esc(rec.by)} · ${fmtT(rec.ts)}${rec.reason ? " · " + esc(rec.reason) : ""}${rec.bg ? " · BG " + rec.bg : ""}${rec.units ? " · " + esc(rec.units) + " units" : ""}</div>` : ""}</div>
+        <div class="mar-acts">${can("ai") ? `<button class="btn sm ghost" data-act="askmed" data-rid="${r.id}" data-mid="${m.id}" title="Ask AI about this medication">${I.chat} Ask</button>` : ""}<span class="status st-${st.replace(/ /g, "-")}">${st}</span>${actBtns(r, m, T, st, fl)}</div></div>`; }).join(""); }
 function medpassView() {
-  const hid = S.hall || (halls()[0] || {}).id; const T = S.passTime || currentPass();
-  const items = passItems(hid, T); const byRes = {}; items.forEach(it => (byRes[it.r.id] = byRes[it.r.id] || { r: it.r, items: [] }).items.push(it));
-  const done = items.filter(x => x.rec).length; const prn = prnPending().filter(p => p.hall === hid);
-  const actBtns = (r, m, T, st, fl) => { if (!can("mar")) return ""; const blocked = fl.some(f => f.lvl === "block");
-    if (st !== "Pending" && st !== "Overdue") return `<button class="btn sm ghost" data-act="mardoc" data-rid="${r.id}" data-mid="${m.id}" data-t="${T}" data-st="Correction">Correct</button>`;
-    return `<button class="btn sm pri" ${blocked ? "disabled title='Blocked by safety alert — hold and clarify'" : ""} data-act="give" data-rid="${r.id}" data-mid="${m.id}" data-t="${T}">Give</button><button class="btn sm" data-act="mardoc" data-rid="${r.id}" data-mid="${m.id}" data-t="${T}" data-st="Not given">Not given…</button>`; };
-  return `<div class="page">
+  const hid = S.hall || (halls()[0] || {}).id, T = S.passTime || currentPass(), now = Date.now();
+  const rows = passModel(hid, T), items = rows.flatMap(x => x.items), done = items.filter(x => x.rec).length, prn = prnPending().filter(p => p.hall === hid);
+  const pct = items.length ? Math.round(done / items.length * 100) : 0;
+  const F = { all: () => true, due: x => ["due", "partial", "late"].includes(x.k), upcoming: x => x.k === "upcoming", notgiven: x => x.ng > 0, done: x => x.k === "done" };
+  const tab = F[S.passTab] ? S.passTab : "all", q = (S.passQ || "").trim().toLowerCase();
+  const rk = S.passSort === "priority" ? planRank(hid, T) : null;
+  const list = rows.filter(F[tab]).sort(rk ? (a, b) => (rk[a.r.id] || 999) - (rk[b.r.id] || 999) : (a, b) => rloc(a.r).localeCompare(rloc(b.r), undefined, { numeric: true }));
+  const openId = S.passOpen === undefined ? ((list.find(x => x.k !== "done" && x.k !== "upcoming") || {}).r || {}).id || "" : S.passOpen; MS.passOpenEff = openId;
+  const cards = passTimes().map(t => { const pm = passModel(hid, t), c = pm.filter(x => x.k === "done").length, dn = pm.reduce((s, x) => s + x.rec, 0), tot = pm.reduce((s, x) => s + x.n, 0);
+    const st = !pm.length ? ["none", "No doses"] : c === pm.length ? ["done", "Complete"] : pm.some(x => x.k === "late") ? ["late", "Overdue"] : now >= slotTs(t) - 60 * MIN ? ["due", "Open"] : ["upcoming", "Upcoming"];
+    return `<button class="mp-card ${t === T ? "on" : ""}" aria-pressed="${t === T}" data-act="settime" data-t="${t}"><span class="label"><span class="mono">${t}</span> pass</span><b>${c} of ${pm.length}</b><small>residents complete · ${dn}/${tot} doses</small><span class="pf-bar"><i style="width:${tot ? Math.round(dn / tot * 100) : 0}%"></i></span><em class="mp-chip k-${st[0]}">${st[1]}</em></button>`; }).join("");
+  const tabs = [["all", "All assigned"], ["due", "Due now"], ["upcoming", "Upcoming"], ["notgiven", "Not given"], ["done", "Completed"]];
+  const row = x => { const r = x.r, open = r.id === openId, pending = x.rec < x.n, name = (r.first + " " + r.last + " " + rloc(r)).toLowerCase(), al = (r.allergies || []).filter(a => a !== "NKDA");
+    return `<div class="mp-row k-${x.k} ${open ? "open" : ""}" data-name="${esc(name)}" ${q && !name.includes(q) ? "hidden" : ""}>
+      <div class="mp-head">${rk && rk[r.id] ? `<span class="plan-n" title="Stop number in the pass plan">${rk[r.id]}</span>` : ""}${facetFace(r)}
+        <div class="mp-who"><a href="#r-${r.id}"><b>${esc(r.last)}, ${esc(r.first)}</b></a><span class="faint small">Room <span class="mono">${esc(rloc(r))}</span> · ${age(r.dob)} y ${esc(r.sex)}</span></div>
+        <div class="mp-meta"><span class="small"><b class="mono">${x.n}</b> medication${x.n === 1 ? "" : "s"} · due <span class="mono">${T}</span></span><span class="rc-tags">${al.length ? al.map(a => `<span class="tag allergy">${esc(a)}</span>`).join("") : `<span class="tag">No known allergies</span>`}</span></div>
+        <div class="mp-state"><span class="mp-chip k-${x.k}">${MP_LABEL[x.k]}${x.rec && x.k !== "done" ? ` · ${x.rec}/${x.n}` : ""}</span>${x.ng ? `<span class="mp-chip k-ng">${x.ng} not given</span>` : ""}</div>
+        <button class="btn ${pending && can("mar") && !open ? "pri" : ""}" data-act="passopen" data-rid="${r.id}" aria-expanded="${open}">${open ? "Close" : pending && can("mar") ? "Give meds" : "View / edit"}</button></div>
+      ${open ? `<div class="mp-body mar-res"><div class="mar-rh"><span class="rc-tags">${chipBar(r, canQuick())}</span><span style="margin-left:auto;display:flex;gap:6px">${can("mar") ? `<button class="btn sm" data-act="prn" data-rid="${r.id}">PRN</button>` : ""}${can("vitals") ? `<button class="btn sm" data-act="vitals" data-rid="${r.id}">Vitals</button>` : ""}</span></div>${marRows(r, x.items, T)}</div>` : ""}</div>`; };
+  return `<div class="page medpass">
     ${passResume(hid, T)}
-    <div class="page-head"><div><h1>Med Pass</h1><div class="sub">${esc(hallName(hid))} · ${T} pass · go resident by resident. Tap a chip to update a profile.</div></div>
+    <div class="page-head"><div><h1>Med Pass</h1><div class="sub">${esc(hallName(hid))} · ${T} pass · go resident by resident. Every dose is recorded by the person who gave it.</div></div>
       <div class="actions"><a class="btn" href="#planner" data-act="plantime" data-t="${T}">${I.sort} Plan this pass</a><div class="seg" role="group" aria-label="Hall">${halls().map(h => `<button aria-pressed="${h.id === hid}" data-act="sethall" data-hall="${h.id}">${esc(h.name)}</button>`).join("")}</div></div></div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="label">Pass time</span><div class="seg" role="group" aria-label="Pass time">${passTimes().map(t => { const it = passItems(hid, t); const pend = it.filter(x => !x.rec).length; return `<button aria-pressed="${t === T}" data-act="settime" data-t="${t}"><span class="mono">${t}</span> <span class="faint">${pend}/${it.length}</span></button>`; }).join("")}</div><span class="label">Order</span><div class="seg" role="group" aria-label="Order"><button aria-pressed="${S.passSort === "priority"}" data-act="passsort" data-v="priority">By priority</button><button aria-pressed="${S.passSort !== "priority"}" data-act="passsort" data-v="room">By room</button></div>
-      </div>
-    <div class="progress"><b class="mono">${done}/${items.length}</b><div class="bar"><i style="width:${items.length ? Math.round(done / items.length * 100) : 0}%"></i></div><span class="hint">Overdue 60 min after the scheduled time · nothing is marked automatically</span></div>
+    <div class="mp-top"><div class="mp-cards" role="group" aria-label="Pass time">${cards}</div>
+      <div class="mp-prog"><span class="label">${T} pass progress</span><b>${pct}%</b><span class="pf-bar"><i style="width:${pct}%"></i></span><small class="progress"><b class="mono">${done}/${items.length}</b> doses recorded</small></div></div>
     ${prn.length ? panel("PRN effectiveness due", listOr(prn.map(p => `<li class="stripe ${Date.now() - p.ts > 60 * MIN ? "s1" : ""}"><div class="grow">${resLink(S.res[p.rid])}<div class="small">${esc(p.med)} · given ${fmtT(p.ts)} for ${esc(p.reason || "")}</div></div><button class="btn sm" data-act="prneffect" data-id="${esc(p.id)}">Document effect</button></li>`), "")) : ""}
-    <section class="panel">${(() => { const vals = Object.values(byRes); if (S.passSort !== "priority") return vals; const rk = planRank(hid, T); return vals.sort((a, b) => (rk[a.r.id] || 999) - (rk[b.r.id] || 999)); })().map(({ r, items }) => `<div class="mar-res"><div class="mar-rh">${S.passSort === "priority" && planRank(hid, T)[r.id] ? `<span class="plan-n" title="Stop number in the pass plan">${planRank(hid, T)[r.id]}</span>` : ""}<span class="rc-room">${esc(rloc(r))}</span>${resLink(r).replace(/<span class="faint mono small">.*<\/span>/, "")}<span class="rc-tags">${chipBar(r, canQuick())}</span><span style="margin-left:auto;display:flex;gap:6px">${can("mar") ? `<button class="btn sm" data-act="prn" data-rid="${r.id}">PRN</button>` : ""}${can("vitals") ? `<button class="btn sm" data-act="vitals" data-rid="${r.id}">Vitals</button>` : ""}</span></div>
-      ${items.map(({ m, st, rec }) => { const fl = medFlags(r, m); return `<div class="mar-row"><div class="mar-med"><b>${esc(m.name)}</b> ${esc(m.dose)} <span class="faint">${esc(m.route)} · ${esc(m.freq)}</span><div class="faint small">${esc(m.indication)}</div>${!rec ? (() => { const pp = doseDue(m, T); return pp.badges.length ? `<div class="prio">${pp.badges.map(x => `<span class="sev ${x.cls}">${esc(x.t)}</span><span class="small muted">${esc(x.d)}</span>`).join("")}${pp.tc ? `<span class="small mono" style="${pp.late ? "color:var(--urgent);font-weight:700" : ""}">give by ${fmtT(pp.giveBy)}</span>` : ""}</div>` : ""; })() : ""}${fl.map(f => `<div class="flag ${f.lvl}">${f.lvl === "block" ? "⛔" : "⚠"} ${esc(f.text)}</div>`).join("")}${rec ? `<div class="small muted" style="margin-top:3px">${esc(rec.by)} · ${fmtT(rec.ts)}${rec.reason ? " · " + esc(rec.reason) : ""}${rec.bg ? " · BG " + rec.bg : ""}${rec.units ? " · " + esc(rec.units) + " units" : ""}</div>` : ""}</div>
-        <div class="mar-acts">${can("ai") ? `<button class="btn sm ghost" data-act="askmed" data-rid="${r.id}" data-mid="${m.id}" title="Ask AI about this medication">${I.chat} Ask</button>` : ""}<span class="status st-${st.replace(/ /g, "-")}">${st}</span>${actBtns(r, m, T, st, fl)}</div></div>`; }).join("")}</div>`).join("") || `<div class="empty">No scheduled doses for ${esc(hallName(hid))} at ${T}.</div>`}</section>
+    <section class="panel"><div class="mp-bar"><div class="seg" role="group" aria-label="Show">${tabs.map(([k, l]) => `<button aria-pressed="${k === tab}" data-act="passtab" data-v="${k}">${l} <span class="ct">${rows.filter(F[k]).length}</span></button>`).join("")}</div>
+        <label class="mp-search"><span class="sr-only">Search residents on this pass</span><input type="search" id="mp-q" placeholder="Search name or room" value="${esc(S.passQ || "")}" autocomplete="off"></label>
+        <div class="seg" role="group" aria-label="Order"><button aria-pressed="${S.passSort !== "priority"}" data-act="passsort" data-v="room">By room</button><button aria-pressed="${S.passSort === "priority"}" data-act="passsort" data-v="priority">By priority</button></div></div>
+      ${list.map(row).join("") || `<div class="empty">${rows.length ? "No residents match this filter." : `No scheduled doses for ${esc(hallName(hid))} at ${T}.`}</div>`}
+      <div class="panel-b faint tiny">Overdue 60 minutes after the scheduled time. Nothing is marked automatically, and a dose is recorded only by the person who gave it. Barcode scanning is not connected in this demonstration. Portraits are AI-generated faces of fictional residents.</div></section>
   </div>`;
+}
+document.addEventListener("input", e => { if (!e.target || e.target.id !== "mp-q") return; S.passQ = e.target.value; const q = S.passQ.trim().toLowerCase(); document.querySelectorAll(".mp-row").forEach(el => { el.hidden = !!q && !el.dataset.name.includes(q); }); });
+
+// ---------- My Schedule (floor roles) ----------
+const SHIFT_HRS = { Day: [7, 15], Evening: [15, 23], Night: [23, 31] };
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const mySched = () => { const s = (S.staff[S.session.sid] || {}).sched; return s && SHIFT_HRS[s.shift] && Array.isArray(s.days) ? s : null; };
+function schedDay(date) {
+  const sid = S.session.sid, sc = mySched(), dow = new Date(date + "T12:00").getDay();
+  const off = timeoffAll().find(x => x.sid === sid && x.from <= date && x.to >= date && ["Requested", "Approved"].includes(x.status));
+  const picked = shiftsAll().filter(s => s.filledBy === sid && s.date === date && SHIFT_HRS[s.shift]);
+  const onRota = !!(sc && sc.days.includes(dow)), away = !!(off && off.status === "Approved");
+  const shifts = [...(onRota && !away ? [{ shift: sc.shift, hall: S.session.hall, kind: "rota" }] : []), ...picked.map(s => ({ shift: s.shift, hall: s.hall, kind: "picked" }))];
+  return { date, shifts, off, onRota, away, events: evFor(sid, date) };
+}
+function scheduleView() {
+  if (!["rn", "lpn", "medtech", "stna", "therapy"].includes(roleKind())) return `<div class="page"><h1>My Schedule</h1><p class="muted">This page is for floor staff. Leaders use the Calendar.</p><a class="btn" href="#calendar">Open Calendar</a></div>`;
+  const off = S.schWeek || 0, start = weekStart(off), today = todayKey(), now = Date.now(), sc = mySched(), dayMode = S.schView === "day";
+  const week = Array.from({ length: 7 }, (_, i) => todayKey(start + i * DAY)), days = dayMode ? [today] : week, D = Object.fromEntries([...week, today, todayKey(start - DAY)].map(d => [d, schedDay(d)]));
+  const m = shiftModel(), sh = m.sh, hall = m.hall;
+  // what is known for a cell
+  const inShift = (date, h) => { const d = D[date], prev = D[todayKey(new Date(date + "T12:00").getTime() - DAY)]; return d.shifts.some(s => h >= SHIFT_HRS[s.shift][0] && h < Math.min(24, SHIFT_HRS[s.shift][1])) || !!(prev && prev.shifts.some(s => SHIFT_HRS[s.shift][1] > 24 && h < SHIFT_HRS[s.shift][1] - 24)); };
+  const cellTs = (date, h) => new Date(date + "T" + pad(h) + ":00:00").getTime(), liveNow = (date, h) => { const t = cellTs(date, h); return t >= sh.start && t < sh.end; };
+  const todayItems = {}; m.items.forEach(x => { if (x.kind === "pass") return; const h = todayKey(x.due) + "|" + new Date(x.due).getHours(), g = x.kind === "uda" ? "uda" : ["task", "carried", "prn"].includes(x.kind) ? "task" : x.kind === "round" ? "round" : "shift"; const c = (todayItems[h] = todayItems[h] || {}); (c[g] = c[g] || { n: 0, done: 0 }).n++; if (x.done >= 1) c[g].done++; });
+  const GL = { task: ["Treatments and tasks", "#tasks", "k-task"], uda: ["Assessments", "#udas", "k-uda"], round: ["Safety round", "#checkoff", "k-round"], shift: ["Shift check-off", "#checkoff", "k-round"] };
+  const passAt = (date, h) => { if (!can("meds")) return []; const d = D[date]; if (!(inShift(date, h) || liveNow(date, h))) return []; const hid = date === today ? hall : (d.shifts[0] || {}).hall || hall; if (!hid) return [];
+    return passTimes().filter(T => +T.split(":")[0] === h).map(T => { const it = passItems(hid, T); return it.length ? { T, n: it.length, done: it.filter(i => i.rec).length, live: date === today } : null; }).filter(Boolean); };
+  const used = new Set(); const mark = (a, b) => { for (let h = a; h < b; h++) used.add(h % 24); };
+  days.forEach(dt => { D[dt].shifts.forEach(s => mark(SHIFT_HRS[s.shift][0], SHIFT_HRS[s.shift][1])); D[dt].events.forEach(e => mark(Math.floor(hmNum(e.start)), Math.ceil(hmNum(e.end)))); });
+  for (let t = sh.start; t < sh.end; t += H) if (days.includes(todayKey(t))) used.add(new Date(t).getHours()); if (sc) mark(SHIFT_HRS[sc.shift][0], SHIFT_HRS[sc.shift][1]);
+  let hours = Array.from({ length: 24 }, (_, i) => i).filter(h => used.has(h) || used.has(h - 1) || used.has(h + 1)); if (!hours.length) hours = Array.from({ length: 10 }, (_, i) => 6 + i);
+  const firstShiftHour = date => { const d = D[date]; return d.shifts.length ? Math.min(...d.shifts.map(s => SHIFT_HRS[s.shift][0])) : null; };
+  const cell = (date, h) => { const d = D[date], bits = [];
+    if (firstShiftHour(date) === h) d.shifts.filter(s => SHIFT_HRS[s.shift][0] === h).forEach(s => bits.push(`<div class="sch-shift ${s.kind}"><b>${esc(s.shift)} shift${s.kind === "picked" ? " · picked up" : ""}</b><small>${pad(SHIFT_HRS[s.shift][0])}:00–${pad(SHIFT_HRS[s.shift][1] % 24)}:00${s.hall ? " · " + esc(hallName(s.hall)) : ""}</small></div>`));
+    passAt(date, h).forEach(p => bits.push(`<a class="sch-it k-pass" href="#medpass" data-act="settime" data-t="${p.T}"><b>Med pass <span class="mono">${p.T}</span></b><small>${p.live ? `${p.done}/${p.n} doses recorded` : `${p.n} doses scheduled`}</small></a>`));
+    if (todayItems[date + "|" + h]) Object.entries(todayItems[date + "|" + h]).forEach(([g, c]) => bits.push(`<a class="sch-it ${GL[g][2]} ${c.done === c.n ? "done" : ""}" href="${GL[g][1]}"><b>${GL[g][0]}</b><small>${c.done} of ${c.n} recorded</small></a>`));
+    d.events.filter(e => Math.floor(hmNum(e.start)) === h).forEach(e => bits.push(`<button class="cal-ev k-${esc(e.kind || "meet")}" data-act="calev" data-id="${esc(e.id)}"><b>${esc(e.title)}</b><small>${esc(e.start)}–${esc(e.end)}</small></button>`));
+    return `<td class="sch-c ${inShift(date, h) ? "on" : ""} ${date === today ? "today" : ""} ${date === today && new Date().getHours() === h ? "now" : ""}">${bits.join("")}</td>`; };
+  const head = dt => { const d = D[dt], dd = new Date(dt + "T12:00"); return `<th class="${dt === today ? "today" : ""}"><span>${DOW[dd.getDay()]}</span> <b>${dd.getDate()}</b>${d.off ? `<em class="sch-off ${d.off.status === "Approved" ? "ok" : ""}">Time off · ${esc(d.off.status.toLowerCase())}</em>` : !d.shifts.length ? `<em class="sch-free">${sc ? "Off" : "—"}</em>` : ""}</th>`; };
+  // side panels, all from the records
+  const T0 = D[today], onNow = T0.shifts.length > 0, passes = m.items.filter(x => x.kind === "pass"), cnt = k => { const a = m.items.filter(x => k.includes(x.kind)); return [a.filter(x => x.done >= 1).length, a.length]; };
+  const dz = passes.reduce((s, x) => s + x.doneN, 0), dt = passes.reduce((s, x) => s + x.total, 0), [td, tt] = cnt(["task", "carried"]), [ud, ut] = cnt(["uda"]), [rd, rt] = cnt(["round"]);
+  const bar = (l, a, b, href) => b ? `<a class="sch-as" href="${href}"><span>${l}</span><b class="mono">${a}/${b}</b><span class="pf-bar"><i style="width:${Math.round(a / b * 100)}%"></i></span></a>` : "";
+  const remind = [...m.overdue.map(x => [x, "late"]), ...m.soon.map(x => [x, "soon"])].slice(0, 5);
+  const upcoming = []; for (let i = 0; i < 21; i++) { const dk = todayKey(now + i * DAY), d = D[dk] || schedDay(dk), lab = i === 0 ? "Today" : i === 1 ? "Tomorrow" : new Date(dk + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+    d.events.filter(e => i > 0 || hmNum(e.end) > new Date().getHours()).forEach(e => upcoming.push([lab, `${e.start} · ${e.title}`, CAL_KINDS[e.kind] || "Event"])); d.shifts.filter(s => s.kind === "picked").forEach(s => upcoming.push([lab, `${s.shift} shift · ${hallName(s.hall)}`, "Picked-up shift"])); if (d.off && d.off.from === dk) upcoming.push([lab, `${d.off.kind}${d.off.to !== d.off.from ? " to " + fmtD(d.off.to) : ""}`, "Time off · " + d.off.status.toLowerCase()]); }
+  const rotaLine = sc ? `${sc.days.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DOW[d]).join(", ")} · ${sc.shift} shift` : "";
+  return `<div class="page schpage"><div class="page-head"><div><h1>My Schedule</h1><div class="sub">Your rota, picked-up shifts, time off and your own events for the week, with today's work from the records.</div></div>
+      <div class="actions"><div class="seg" role="group" aria-label="View"><button aria-pressed="${!dayMode}" data-act="schview" data-v="week">Week</button><button aria-pressed="${dayMode}" data-act="schview" data-v="day">Today</button></div>${dayMode ? "" : `<button class="btn" data-act="schweek" data-d="-1" ${off <= 0 ? "disabled" : ""}>Earlier</button><button class="btn" data-act="schweek" data-d="1" ${off >= 5 ? "disabled" : ""}>Later</button>`}<a class="btn" href="#shifts">Open shifts and swaps</a><a class="btn" href="#availability">Request time off</a><button class="btn pri" data-act="calnew">${I.plus} Add event</button></div></div>
+    <div class="cal-wrap"><section class="panel"><div class="panel-h"><h2>${dayMode ? new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }) : "Week of " + new Date(start).toLocaleDateString([], { month: "long", day: "numeric" })}</h2><div class="r faint tiny"><span class="sch-key on"></span>On shift · <span class="sch-key k-pass"></span>Med pass · <span class="sch-key k-task"></span>Tasks · <span class="sch-key k-uda"></span>Assessments · <span class="sch-key k-ev"></span>Events</div></div>
+      <div style="overflow-x:auto"><table class="cal-tbl sch-tbl ${dayMode ? "day" : ""}"><thead><tr><th></th>${days.map(head).join("")}</tr></thead>
+      <tbody>${hours.map((h, i) => `<tr class="${i && hours[i - 1] !== h - 1 ? "gap" : ""}"><th class="cal-h">${pad(h)}:00</th>${days.map(dt => cell(dt, h)).join("")}</tr>`).join("")}</tbody></table></div>
+      <div class="panel-b faint tiny">${sc ? "Shifts come from the rota on your staff record, shifts you picked up and approved time off." : "No rota is on file for you yet, so only picked-up shifts, time off and your own events appear on other days."} Med-pass blocks on future days are the doses currently ordered, not a forecast. Tasks, assessments and rounds are shown for the current shift only, because that is what the records hold. Shift swaps are arranged through Open Shifts; outside calendars are not connected in this demonstration.</div></section>
+    <aside class="stack">
+      ${panel("My shift today", `<div class="panel-b sch-today"><div class="sch-date">${new Date().toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}</div><div class="sch-hrs"><b>${esc(sh.name)} shift</b> <span class="mono">${fmtT(sh.start)}–${fmtT(sh.end)}</span></div>
+        <div><span class="mp-chip ${onNow ? "k-done" : "k-upcoming"}">${onNow ? "On the rota today" : T0.away ? "Approved time off today" : sc ? "Not on your rota today" : "No rota on file"}</span></div>
+        <div class="kv" style="margin-top:10px"><div><span class="label">Hall</span><b>${hall ? esc(hallName(hall)) : "—"}</b></div><div><span class="label">Residents</span><b class="mono">${m.rs.length}</b></div>${rotaLine ? `<div style="grid-column:1/-1"><span class="label">Usual rota</span><b>${esc(rotaLine)}</b></div>` : ""}</div>
+        <div style="margin-top:10px"><a class="btn sm" href="#myshift">Command Center</a> <a class="btn sm" href="#myday">My Day</a></div></div>`)}
+      ${panel("Today's assignments", `<div class="panel-b"><div class="sch-as-list">${bar("Medication doses", dz, dt, "#medpass")}${bar("Treatments and tasks", td, tt, "#tasks")}${bar("Assessments", ud, ut, "#udas")}${bar("Safety rounds", rd, rt, "#checkoff")}</div><div class="faint tiny" style="margin-top:8px">${Math.round(m.progress * 100)}% of this shift's work is recorded · ${Math.round(m.elapsed * 100)}% of the shift has passed</div></div>`)}
+      ${panel("Shift reminders", listOr(remind.map(([x, k]) => `<li><span class="mono small" style="${k === "late" ? "color:var(--urgent);font-weight:700" : ""}">${fmtT(x.due)}</span><div class="grow small"><b>${esc(x.label)}</b>${x.rid && S.res[x.rid] ? `<div class="faint tiny">${esc(rname(S.res[x.rid]))}</div>` : ""}<div class="tiny" style="${k === "late" ? "color:var(--urgent);font-weight:700" : "color:var(--attn)"}">${k === "late" ? "Overdue" : "Within the hour"}</div></div></li>`), "Nothing overdue or due within the hour."))}
+      ${panel("Upcoming", listOr(upcoming.slice(0, 6).map(([d, t, k]) => `<li><span class="small" style="min-width:74px"><b>${esc(d)}</b></span><div class="grow small">${esc(t)}<div class="faint tiny">${esc(k)}</div></div></li>`), "No events, picked-up shifts or time off in the next three weeks."))}
+    </aside></div></div>`;
+}
+
+// ---------- role summary panels (owner's v7 / v8 / v9 concepts) ----------
+const xpPct = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
+const xpHead = (kicker, title, line) => `<header><div><small>${esc(S.cfg.short || S.cfg.name)} · ${kicker}</small><h2>${title}</h2><p>${line}</p></div><span>Fictional demonstration</span></header>`;
+function donPanel(L) {
+  const hallF = MS.donHall || "all", period = MS.donPeriod === "7" ? 7 : 1;
+  const hs = L.hs.filter(x => hallF === "all" || x.h.id === hallF), ids = new Set(hs.map(x => x.h.id));
+  const due = tasksList().filter(t => ids.has(t.hall) && taskDue(t) <= Date.now()), complete = due.filter(t => taskDoneRec(t) && !taskNeedsReview(t));
+  const sum = k => hs.reduce((n, x) => n + x[k], 0);
+  const events = S.events.filter(e => e.type === "incident" && e.ts >= Date.now() - period * DAY && ids.has((S.res[e.rid] || {}).hall));
+  const alerts = L.alerts.filter(a => ids.has((S.res[a.rid] || {}).hall)), urgentN = new Set(alerts.map(a => a.rid)).size;
+  const cards = [["Resident census", sum("census"), "Occupied beds", "#floorplan"], ["Residents with urgent alerts", urgentN, "Review the source records", "#monitor"], ["Medication documentation", xpPct(sum("doc"), sum("due")), `${sum("doc")} of ${sum("due")} due doses recorded`, "#medpass"], ["Due care tasks recorded", xpPct(complete.length, due.length), `${complete.length} of ${due.length} due tasks; review exceptions excluded`, "#tasks"]];
+  const links = [["Clinical alerts", "monitor"], ["Medication oversight", "medpass"], ["Staffing and coverage", "shifts"], ["Survey readiness", "survey"], ["Quality and QAPI", "quality"], ["Morning meeting", "standup"], ["Staff and audit", "admin"], ["Analytics", "analytics"], ["Delegation and tasks", "tasks"], ["Training", "training"], ["Clinical documentation", "docs"], ["Leadership desk", "desk"]].filter(x => navAllowed(x[1]));
+  return `<section class="xp" id="don-panel">${xpHead("executive view", "Clinical Command Center", "Your facility. Your people. Your priorities.")}<div class="xp-body">
+    <div class="xp-filters"><label>Hall <select data-act="xpset" data-k="donHall" aria-label="Filter this panel by hall"><option value="all">All halls</option>${L.hs.map(x => `<option value="${esc(x.h.id)}" ${hallF === x.h.id ? "selected" : ""}>${esc(x.h.name)}</option>`).join("")}</select></label><label>Incident history <select data-act="xpset" data-k="donPeriod" aria-label="Incident history period"><option value="1" ${period === 1 ? "selected" : ""}>Last 24 hours</option><option value="7" ${period === 7 ? "selected" : ""}>Last 7 days</option></select></label></div>
+    <div class="xp-cards">${cards.map(c => `<a href="${c[3]}"><small>${c[0]}</small><strong>${c[1]}</strong><span>${c[2]}</span></a>`).join("")}</div>
+    <div class="xp-brief"><b>Executive briefing · from the records</b><p>${sum("late")} late medication records, ${sum("tasksOver")} overdue tasks and ${urgentN} resident${urgentN === 1 ? "" : "s"} with urgent alerts in the selected halls. Facility-wide: ${L.unfilled.length} open shift${L.unfilled.length === 1 ? "" : "s"} in the next 48 hours and ${L.findings.length} compliance finding${L.findings.length === 1 ? "" : "s"}. Review the source records before acting.</p><a href="#brief">Open the Morning Brief →</a></div>
+    <h3>Hall performance</h3><div class="xp-halls">${hs.map(x => { const t = due.filter(t => t.hall === x.h.id), c = t.filter(t => taskDoneRec(t) && !taskNeedsReview(t)).length; return `<a href="#hall-${esc(x.h.id)}"><b>${gemDot(x.h)}${esc(x.h.name)}</b><small>${x.census} residents · ${x.crit} emergency-range · ${x.urg} urgent</small><span>Medication records <b>${xpPct(x.doc, x.due)}</b></span><span class="pf-bar"><i style="width:${x.due ? Math.round(x.doc / x.due * 100) : 0}%"></i></span><span>Due care tasks recorded <b>${xpPct(c, t.length)}</b></span><span class="pf-bar"><i style="width:${t.length ? Math.round(c / t.length * 100) : 0}%"></i></span></a>`; }).join("")}</div>
+    <h3>Reported incidents · ${period === 1 ? "24 hours" : "7 days"}</h3><div class="xp-events">${hs.map(x => { const n = events.filter(e => (S.res[e.rid] || {}).hall === x.h.id).length; return `<div><span>${esc(x.h.name)}</span><span class="pf-bar"><i style="width:${events.length ? Math.round(n / events.length * 100) : 0}%"></i></span><b class="mono">${n}</b></div>`; }).join("")}</div>
+    <h3>Leadership workspaces</h3><div class="xp-links">${links.map(x => `<a href="#${x[1]}">${x[0]} <span>→</span></a>`).join("")}</div>
+    <p class="xp-note">These figures count what has been recorded in the demonstration; they do not verify that care was delivered. The filters apply to this panel only. The full leadership page follows below.</p></div></section>`;
+}
+function adonPanel(L, ft, udas, shiftsToday, unverified, prn, unanswered) {
+  const hallF = MS.adonHall || "all", qF = MS.adonQueue || "all", now = Date.now();
+  const hs = ft.filter(x => hallF === "all" || x.h.id === hallF), ids = new Set(hs.map(x => x.h.id));
+  const ts = tasksList().filter(t => ids.has(t.hall)), review = ts.filter(t => taskNeedsReview(t)), overdue = ts.filter(t => !taskDoneRec(t) && taskDue(t) < now), upcoming = ts.filter(t => !taskDoneRec(t) && taskDue(t) >= now && taskDue(t) < now + 60 * MIN);
+  const ps = prn.filter(p => ids.has((S.res[p.rid] || {}).hall)), os = unverified.filter(x => ids.has(x.r.hall)), alerts = unanswered.filter(a => ids.has((S.res[a.rid] || {}).hall));
+  const cards = [["Overdue care", overdue.length, "#tasks"], ["Exceptions to review", review.length, "#tasks"], ["PRN reassessments pending", ps.length, "#medpass"], ["Unverified orders", os.length, "#monitor"], ["Due within 60 minutes", upcoming.length, "#tasks"], ["Urgent alerts with no later note or notification", new Set(alerts.map(a => a.rid)).size, "#monitor"]];
+  const rows = [...review.map(t => ({ t, k: "Review" })), ...overdue.filter(t => !review.includes(t)).map(t => ({ t, k: "Overdue" })), ...upcoming.filter(t => !review.includes(t)).map(t => ({ t, k: "Upcoming" }))].filter(x => qF === "all" || x.k === qF);
+  const links = [["Staffing and coverage", "shifts"], ["Clinical monitoring", "monitor"], ["Medication oversight", "medpass"], ["Documentation", "docs"], ["Incidents and falls", "incidents"], ["Wound care", "wounds"], ["Training", "training"], ["Leadership desk", "desk"], ["Handoff", "handoff"], ["Survey readiness", "survey"]].filter(x => navAllowed(x[1]));
+  return `<section class="xp" id="adon-panel">${xpHead("operations view", "ADON Operational Command Center", "Coordinate care. Support staff. Close the loop.")}<div class="xp-body">
+    <div class="xp-filters"><label>Hall <select data-act="xpset" data-k="adonHall" aria-label="Filter this panel by hall"><option value="all">All halls</option>${ft.map(x => `<option value="${esc(x.h.id)}" ${hallF === x.h.id ? "selected" : ""}>${esc(x.h.name)}</option>`).join("")}</select></label></div>
+    <div class="xp-cards six">${cards.map(c => `<a href="${c[2]}"><small>${c[0]}</small><strong>${c[1]}</strong><span>Open the source page →</span></a>`).join("")}</div>
+    <div class="xp-brief"><b>Shift coordination briefing · from the records</b><p>${overdue.length} overdue care task${overdue.length === 1 ? "" : "s"} and ${review.length} review exception${review.length === 1 ? "" : "s"} in the selected halls. Facility-wide: ${shiftsToday.length} shift${shiftsToday.length === 1 ? "" : "s"} not filled today and ${udas.filter(x => x.st === "overdue").length} overdue assessments. Confirm clinical urgency and assignments directly with the team.</p><a href="#standup">Open the morning meeting →</a></div>
+    <h3>Hall supervision</h3><div class="xp-halls">${hs.map(x => `<div><b>${gemDot(x.h)}${esc(x.h.name)}</b><small>${x.census} residents · ${x.late} late medication records</small><small>${x.review} review exceptions · ${x.prn} PRN reassessments pending</small><button class="btn sm" data-act="tasklist" data-hall="${esc(x.h.id)}" data-st="review">Review exceptions</button></div>`).join("")}</div>
+    <h3>Operational follow-up queue</h3><div class="xp-filters"><label>Show <select data-act="xpset" data-k="adonQueue" aria-label="Filter the follow-up queue">${["all", "Review", "Overdue", "Upcoming"].map(k => `<option ${k === qF ? "selected" : ""} value="${k}">${k === "all" ? "All priorities" : k}</option>`).join("")}</select></label></div>
+    <div class="xp-queue">${rows.slice(0, 12).map(({ t, k }) => `<div class="q-${k.toLowerCase()}"><div class="grow"><b>${esc(k)} · ${esc(t.title)}</b><span>${S.res[t.rid] ? esc(rname(S.res[t.rid])) + " · " : ""}${esc(hallName(t.hall))} · ${fmtT(taskDue(t))} · ${esc(t.assignee || "Unassigned")}</span></div>${S.res[t.rid] ? `<a class="btn sm" href="#r-${esc(t.rid)}">Resident</a>` : ""}<button class="btn sm" data-act="tasklist" data-hall="${esc(t.hall)}" data-st="${k === "Review" ? "review" : k === "Overdue" ? "overdue" : "open"}">Hall tasks</button></div>`).join("") || `<p class="faint small">No matching records.</p>`}</div>
+    <p class="xp-note">Showing ${Math.min(12, rows.length)} of ${rows.length} matching tasks; open Tasks for the full list.</p>
+    <h3>Daily operations</h3><div class="xp-links">${links.map(x => `<a href="#${x[1]}">${x[0]} <span>→</span></a>`).join("")}</div>
+    <p class="xp-note">Demonstration records only. A count here does not establish clinical clearance or regulatory compliance. The filters apply to this panel only.</p></div></section>`;
+}
+function lpnPanel(m) {
+  if (roleKind() !== "lpn") return "";
+  const now = Date.now(), hall = m.hall, tasks = tasksList(hall).filter(t => canTask(t) && !t.cancelled), exceptions = tasks.filter(t => taskNeedsReview(t));
+  const due = tasks.filter(t => !taskDoneRec(t) && taskDue(t) < m.sh.end), late = due.filter(t => taskDue(t) <= now), soon = due.filter(t => taskDue(t) > now && taskDue(t) <= now + 60 * MIN), prn = m.prn, alerts = [...m.crit, ...m.urgent];
+  const link = (id, label) => navAllowed(id) ? `<a class="btn sm" href="#${id}">${label}</a>` : "";
+  const metric = (n, label, id, hot) => `<a class="xp-metric ${hot && n ? "hot" : ""}" href="#${id}"><strong>${n}</strong><span>${label}</span></a>`;
+  const rows = alerts.slice(0, 5).map(a => `<li><a href="#r-${esc(a.rid)}"><b>${esc(rname(S.res[a.rid]))}</b> · ${esc(a.label)}</a><div class="faint small">${esc(a.detail)}</div></li>`).join("");
+  const queue = due.slice().sort((a, b) => taskDue(a) - taskDue(b)).slice(0, 8).map(t => `<li>${S.res[t.rid] ? `<a href="#r-${esc(t.rid)}">${esc(rname(S.res[t.rid]))}</a> · ` : ""}${esc(t.title)} <small class="mono">${fmtT(taskDue(t))}</small></li>`).join("");
+  const passes = m.items.filter(x => x.kind === "pass").map(x => `<div class="xp-pass"><b><span class="mono">${esc(x.T)}</span> pass</b><span>${x.doneN} of ${x.total} outcomes recorded</span><span class="pf-bar"><i style="width:${x.total ? Math.round(x.doneN / x.total * 100) : 0}%"></i></span><small>${x.overdueN} overdue</small></div>`).join("");
+  const acts = [["medpass", "Medication pass", "Open the eMAR and record outcomes"], ["tasks", "Treatments and tasks", "Review the care due this shift"], ["docs", "Chart care", "Record observations and notes"], ["handoff", "Shift handoff", "Review and communicate care"], ["planner", "Plan my route", "Order the scheduled medication pass"], ["messages", "Get support", "Contact your team"]].filter(x => navAllowed(x[0]));
+  return `<section class="xp lpn" id="lpn-panel">${xpHead("my shift", "Care starts here.", `${esc(hallName(hall))} · ${esc(m.sh.name)} shift · ${m.rs.length} residents · <span class="mono">${fmtT(m.sh.start)}–${fmtT(m.sh.end)}</span>`)}<div class="xp-body">
+    <div class="xp-brief ${alerts.length ? "hot" : ""}"><b>Review first</b><p>${alerts.length ? `${alerts.length} clinical flag${alerts.length === 1 ? "" : "s"} to review. Assess and escalate urgent concerns under facility protocol.` : "No urgent flags on this hall right now. Continue routine assessment."}</p>${link(alerts.length ? "monitor" : "handoff", alerts.length ? "Review alerts" : "Read the handoff")}</div>
+    ${alerts.length ? `<details class="xp-detail"><summary>Clinical flags (${alerts.length})</summary><ul>${rows}</ul></details>` : ""}
+    <h3>What would you like to do?</h3><div class="xp-actions">${acts.map((x, i) => `<a href="#${x[0]}"><span class="n">${pad(i + 1)}</span><b>${x[1]}</b><small>${x[2]}</small><span class="arr">→</span></a>`).join("")}</div>
+    <h3>My workload</h3><div class="xp-cards">${metric(late.length, "Overdue tasks", "tasks", 1)}${metric(soon.length, "Due in 60 minutes", "tasks")}${metric(prn.length, "PRN follow-ups", "medpass")}${metric(exceptions.length, "Exceptions to review", "tasks")}</div>
+    <details class="xp-detail"><summary>Medication pass progress</summary><div class="xp-cards">${passes || `<p class="faint small">No scheduled passes in this shift.</p>`}</div><p class="xp-note">Recorded outcomes include doses not given. Verify identity, orders and required checks at the bedside.</p></details>
+    <details class="xp-detail"><summary>Care queue · ${due.length} open before the shift ends</summary><ul>${queue || "<li>No open tasks.</li>"}</ul>${link("tasks", "Full task list")}</details>
+    <details class="xp-detail"><summary>Before leaving · shift reconciliation</summary><p>${due.length} open task${due.length === 1 ? "" : "s"} · ${prn.length} PRN follow-up${prn.length === 1 ? "" : "s"} · ${exceptions.length} exception${exceptions.length === 1 ? "" : "s"}. Communicate unresolved care at handoff.</p>${link("checkoff", "Safety check-off")} ${link("docs", "Documentation")} ${link("handoff", "Handoff")}</details></div></section>`;
 }
 
 // ======================================================================
@@ -4302,16 +4477,21 @@ const ACT = {
   tab: el => { S.tab = el.dataset.tab; render(); },
   hallf: el => { S.filters["hallf-" + el.dataset.hall] = el.dataset.f; render(); },
   filt: el => { S.filters[el.dataset.k] = el.dataset.v; render(); },
-  sethall: el => { S.hall = el.dataset.hall; S.planAI = null; render(); },
+  sethall: el => { S.hall = el.dataset.hall; S.planAI = null; S.passOpen = undefined; render(); },
   plantime: el => { S.planTime = el.dataset.t; S.planAI = null; if (S.view === "planner") render(); },
   passsort: el => { S.passSort = el.dataset.v; render(); },
+  passtab: el => { S.passTab = el.dataset.v; S.passOpen = undefined; render(); },
+  passopen: el => { S.passOpen = MS.passOpenEff === el.dataset.rid ? "" : el.dataset.rid; render(); },
+  schweek: el => { S.schWeek = Math.max(0, Math.min(5, (S.schWeek || 0) + (+el.dataset.d))); render(); },
+  schview: el => { S.schView = el.dataset.v; render(); },
+  xpset: el => { if (["donHall", "donPeriod", "adonHall", "adonQueue"].includes(el.dataset.k)) { MS[el.dataset.k] = el.value; render(); } },
   startplan: el => { S.hall = el.dataset.hall; S.passTime = el.dataset.t; S.passSort = "priority"; audit("Started med pass from plan", hallName(el.dataset.hall), el.dataset.t); },
   aiplan: async () => { const hall = S.hall || S.session.hall || (halls()[0] || {}).id; const T = S.planTime || currentPass(); const P = buildPlan(hall, T); S.planAI = "loading"; render();
     const data = P.stops.map(st => ({ stop: st.n, section: PLAN_SECTIONS[st.section], room: rloc(st.r), resident: rname(st.r), urgentFlag: st.urgent ? st.urgent.label + " " + st.urgent.detail : null, allergies: st.r.allergies, careFlags: st.r.flags || [], diet: st.r.diet, doses: st.doses.map(d => ({ med: `${d.m.name} ${d.m.dose} ${d.m.route}`, why: d.p.badges.map(b => b.d), giveBy: d.p.tc ? fmtT(d.p.giveBy) : null, safety: d.fl.map(f => f.text) })) }));
     try { const res = await aiCall(`${AI_RULES}\nA nurse is about to do the ${T} med pass on ${hallName(hall)} (${P.stops.length} residents, ${P.total} doses, ${P.tc} time-critical, estimated ${P.minutes} min). The app already ordered the stops. Give a short spoken-style briefing: 1) the first 3 stops and why, 2) every dose that must not be given until clarified, 3) checks to do before specific meds, 4) anything to bring or watch. Use stop numbers and room numbers. Under 180 words. Don't reorder stops, change doses or suggest new meds.\nPlan: ${JSON.stringify(data)}`, { purpose: "Pass plan briefing", target: hallName(hall) + " " + T }); S.planAI = res.text; } catch { S.planAI = null; } render(); },
   setpasshall: el => { S.hall = el.dataset.hall; S.passTime = null; },
   hoscope: el => { S.filters.hoHall = el.dataset.hall; },
-  settime: el => { S.passTime = el.dataset.t; render(); },
+  settime: el => { S.passTime = el.dataset.t; S.passOpen = undefined; if (S.view === "medpass") render(); },
   vitals: el => { if (!can("vitals")) return; vitalsModal(el.dataset.rid); },
   note: el => noteModal(el.dataset.rid, el.dataset.kind),
   notify: el => notifyModal(el.dataset.rid, el.dataset.reason),
