@@ -315,10 +315,11 @@ function shell() {
   if (!S.session) return loginView();
   if (S.loaded.res && !Object.keys(S.res).length && !S.locked) return `<div class="loading" style="max-width:560px;margin:10vh auto;text-align:left;display:grid;gap:14px"><div class="brand-mark" style="width:48px;height:48px;font-size:1.4rem">F</div><h1>Load the demo facility</h1><p class="muted">You're signed in, but this database has no residents yet. Load Gemstone Gardens: four halls and 100 residents. Every person and record is fictional.</p><div>${S.session.role === "DON" ? `<button class="btn pri" data-act="loaddemo">Load the demo facility</button> ` : ""}<button class="btn" data-act="signout">Sign out</button></div><p class="faint small">${S.session.role === "DON" ? "Takes about a minute. Keep this page open while it loads." : "Only the Director of Nursing account can load the demo facility. Sign in as don@facet.demo to load it."}</p></div>`;
   if (S.locked) return lockView();
+  if (S.session && roleKind() === "lpn" && S.lpnHallSid !== S.session.sid) { S.lpnHallSid = S.session.sid; let h = null; try { h = localStorage.getItem("fc_lpn_hall_" + S.session.sid); } catch {} if (h) adaptiveHall(h); } // only a hall the nurse chose earlier is restored
   const sh = shiftNow();
   const urgentCt = new Set(allAlerts().filter(a => a.tier >= 2).map(a => a.rid)).size;
   const overdueCt = tasksList().filter(t => taskState(t) === "overdue").length;
-  const nav = [
+  let nav = [
     myShiftAllowed() ? ["myshift", "Command Center", I.me, 0] : null,
     ["rn", "lpn", "medtech", "stna", "therapy"].includes(roleKind()) ? ["myday", "My Day", I.clip, 0] : null,
     ["rn", "lpn", "medtech", "stna", "therapy"].includes(roleKind()) ? ["schedule", "My Schedule", I.sheet, 0] : null,
@@ -367,15 +368,27 @@ function shell() {
     (can("staff") || can("audit") || can("facility")) ? "Admin" : null,
     (can("staff") || can("audit") || can("facility")) ? ["admin", "Staff & audit", I.shield, 0] : null,
   ].filter(Boolean).filter(n => typeof n === "string" || navAllowed(n[0])).filter((n, i, arr) => typeof n !== "string" || (arr[i + 1] && typeof arr[i + 1] !== "string"));
+  if (roleKind() === "lpn") { // the owner's adaptive menu: grouped by the work, not by module
+    const flat = nav.filter(n => typeof n !== "string"), byId = id => flat.find(n => n[0] === id), used = new Set(), it = (id, label) => { const n = byId(id); if (!n) return null; used.add(id); return [id, label || n[1], n[2], n[3]]; };
+    const plan = ["My Shift", it("myshift", "My Shift"), it("myday", "My Day"), it("schedule", "My Schedule"), it("hall-" + myHall(), "My Residents"), it("floorplan"), it("copilot"),
+      "Direct resident care", it("medpass", "Med Pass"), it("planner", "Pass Planner"), it("tasks", "Tasks & Treatments"), it("monitor", "Alerts & Vitals"), it("wounds", "Wound Care"), it("udas", "Assessments"),
+      "Documentation", it("docs", "Progress Notes"), it("incidents", "Incidents & Falls"), it("admit", "Admissions & Returns"), it("templates", "Note Templates"),
+      "Shift continuity", it("handoff", "Handoff & Report"), it("checkoff", "Shift Check-off"), it("performance", "My Shift Review"),
+      "My team", it("messages"), it("desk", "Contact Leadership"), it("kudos"),
+      "My employment", it("availability", "Time Off & Availability"), it("shifts", "Open Shifts"),
+      "Knowledge & resources", it("training"), it("hub"), it("scenarios"), it("safeguards"), it("insights"), it("survey"), it("quality")];
+    const rest = flat.filter(n => !used.has(n[0]) && !n[0].startsWith("hall-"));
+    nav = [...plan, ...(rest.length ? ["More tools", ...rest] : [])].filter(Boolean).filter((n, i, arr) => typeof n !== "string" || (arr[i + 1] && typeof arr[i + 1] !== "string"));
+  }
   const cur = S.view.startsWith("r-") ? "hall-" + (S.res[S.view.slice(2)] || {}).hall : S.view === "dashboard" && roleKind() === "leader" ? "myshift" : S.view;
   const link = n => `<a href="#${n[0]}" ${cur === n[0] ? 'aria-current="page"' : ""}>${n[2]}${esc(n[1])}${n[3] ? `<span class="ct">${n[3]}</span>` : ""}</a>`;
   const firstHall = nav.findIndex(n => typeof n !== "string" && n[0].startsWith("hall-")); // The side menu is grouped into drop-downs. Each person's open and closed groups are remembered on this device.
   const groups = []; let grp = { name: "My Shift", items: [] };
-  nav.forEach((n, i) => { if (typeof n === "string") { if (grp.items.length) groups.push(grp); grp = { name: n, items: [] }; } else { if (i === firstHall) { if (grp.items.length) groups.push(grp); grp = { name: "Halls", items: [] }; } grp.items.push(n); } });
+  nav.forEach((n, i) => { if (typeof n === "string") { if (grp.items.length) groups.push(grp); grp = { name: n, items: [] }; } else { if (i === firstHall && roleKind() !== "lpn") { if (grp.items.length) groups.push(grp); grp = { name: "Halls", items: [] }; } grp.items.push(n); } });
   if (grp.items.length) groups.push(grp);
   const navState = navGroups(), curGrp = (groups.find(g => g.items.some(n => n[0] === cur)) || {}).name;
   if (curGrp && MS.navView !== cur) { MS.navView = cur; if (navState[curGrp] === false) { navState[curGrp] = true; saveNavGroups(navState); } }   // going to a page opens its group
-  const rail = groups.map((g, gi) => { const open = navState[g.name] != null ? navState[g.name] : (gi === 0 || g.name === curGrp), ct = g.items.reduce((a, n) => a + (+n[3] || 0), 0);
+  const rail = groups.map((g, gi) => { const open = navState[g.name] != null ? navState[g.name] : (gi === 0 || g.name === curGrp || (roleKind() === "lpn" && gi === 1)), ct = g.items.reduce((a, n) => a + (+n[3] || 0), 0);
     return `<div class="navg ${open ? "open" : ""}"><button type="button" class="label grp navg-h" data-act="navgrp" data-g="${esc(g.name)}" aria-expanded="${open}"><span>${esc(g.name)}</span>${!open && ct ? `<span class="ct">${ct}</span>` : ""}<svg class="navg-c" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="navg-b" ${open ? "" : "hidden"}>${g.items.map(link).join("")}</div></div>`; }).join("");
   const tabs = roleKind() === "leader" ? [["myshift", "Command", I.me], ["standup", "Meeting", I.list], ["tasks", "Tasks", I.list], ["messages", "Messages", I.chat]] : [myShiftAllowed() ? ["myshift", "Command", I.me] : ["dashboard", "Home", I.home], can("meds") ? ["medpass", "Med Pass", I.pill] : ["hall-" + (S.session.hall || (halls()[0] || {}).id), "My hall", I.hall], ["checkoff", "Check-off", I.check], can("ai") ? ["ask", "Ask AI", I.chat] : ["tasks", "Tasks", I.list]];
   const initialsOf = S.session.name.split(" ").map(x => x[0]).slice(0, 2).join("");
@@ -883,7 +896,7 @@ function myShiftView() {
   const convo = MS.convo.slice(-6).map(c => `<div class="msg ${c.who}"><div>${esc(c.text)}</div><time>${fmtT(c.ts)}</time></div>`).join("") || `<div class="msg ai"><div>${esc(briefingText(m))}</div><time>${fmtT(now)}</time></div>`;
   const listening = MS.listening;
   // The LPN home page is the signature layout alone; the earlier tools stay reachable at #shifttools.
-  if (roleKind() === "lpn" && S.view !== "shifttools") return `<div class="page myshift">${shiftStartCard()}${concernBar()}${lpnPanel(m)}<p class="sg-more"><a class="btn" href="#shifttools">More shift tools</a> <span class="faint small">On-track check, handoff acknowledgement, alerts and reminders, reference hub and the end-of-shift review.</span></p></div>`;
+  if (roleKind() === "lpn" && S.view !== "shifttools") return `<div class="page myshift">${shiftStartCard()}${concernBar()}${lpnPanel(m)}<p class="sg-more"><a class="btn" href="#shifttools">More shift tools</a> <span class="faint small">On-track check, alerts and reminders, reference hub and the end-of-shift review.</span></p></div>`;
   return `<div class="page myshift">${S.view === "shifttools" ? `<p><a class="btn sm" href="#myshift">← Back to My Shift</a></p>` : ""}${shiftStartCard()}${concernBar()}
   <section class="ms-hero">
     <div class="ms-greet">
@@ -2923,6 +2936,14 @@ function adonPanel(L, ft, udas, shiftsToday, unverified, prn, unanswered) {
     <h3>Daily operations</h3><div class="xp-links">${links.map(x => `<a href="#${x[1]}">${x[0]} <span>→</span></a>`).join("")}</div>
     <p class="xp-note">Demonstration records only. A count here does not establish clinical clearance or regulatory compliance. The filters apply to this panel only.</p></div></section>`;
 }
+// The working hall an LPN picks on the home page follows them to Med Pass, tasks, monitoring, charting and handoff, and is remembered on this device.
+function adaptiveHall(h) {
+  if (!halls().some(x => x.id === h)) return;
+  S.myHall = h; MS.seenCrit = null;
+  if (!S.session || roleKind() !== "lpn") return;
+  S.hall = h; S.coHall = h; S.udaHall = h; Object.assign(S.filters, { taskHall: h, monHall: h, docHall: h, hoHall: h }); S.passTime = null; S.passOpen = undefined; S.planAI = null; S.hoDraft = null; S.lpnMode = null; if (MS.convo && S.myHall !== MS.convoHall) { MS.convo = []; MS.convoHall = h; } // answers about another hall would mislead
+  try { localStorage.setItem("fc_lpn_hall_" + S.session.sid, h); } catch {}
+}
 function lpnPanel(m) {
   if (roleKind() !== "lpn") return "";
   const now = Date.now(), hall = m.hall, sh = m.sh, tasks = tasksList(hall).filter(t => canTask(t) && !t.cancelled), exceptions = tasks.filter(t => taskNeedsReview(t));
@@ -2931,39 +2952,31 @@ function lpnPanel(m) {
   const shiftTasks = tasks.filter(t => taskDue(t) < sh.end && (taskDue(t) >= sh.start || !taskDoneRec(t))), byType = rx => { const a = shiftTasks.filter(t => rx.test(t.type || "")); return [a.filter(t => taskDoneRec(t)).length, a.length]; };
   const passes = m.items.filter(x => x.kind === "pass"), dz = passes.reduce((s, x) => s + x.doneN, 0), dt = passes.reduce((s, x) => s + x.total, 0);
   const udaOpen = m.udas.filter(x => ["today", "overdue"].includes(x.st)).length, udaDone = m.items.filter(x => x.kind === "uda" && x.done >= 1).length;
+  const mode = ["start", "work", "close"].includes(S.lpnMode) ? S.lpnMode : sh.end - now <= 90 * MIN ? "close" : now - sh.start < 60 * MIN ? "start" : "work";
   const stat = (n, label, sub, attrs, k) => `<a class="sg-stat ${n ? k : ""}" ${attrs}><strong>${n}</strong><div><b>${label}</b><small>${sub}</small></div><span aria-hidden="true">›</span></a>`;
   const tl = st => `href="#tasks" data-act="tasklist" data-hall="${esc(hall)}" data-st="${st}"`;
-  const work = [["Medication administration", "Scheduled doses this shift", dz, dt, "#medpass", I.pill], ["Blood glucose checks", "Per active orders", ...byType(/glucose/i), "#tasks", I.pulse], ["Vital signs", "Scheduled monitoring", ...byType(/vital/i), "#tasks", I.pulse], ["Treatments", "Scheduled treatments", ...byType(/treatment/i), "#tasks", I.clip],
-    ["Assessments (UDAs)", "Due today or overdue", udaDone, udaDone + udaOpen, "#udas", I.clip], ["Documentation", "Outstanding records", ...byType(/documentation/i), "#docs", I.doc], ["PRN reassessments", "Pending follow-up", 0, prn.length, "#medpass", I.pill]];
-  const plan = [];
-  const grp = (label, sub, kinds, href) => { const a = m.items.filter(x => kinds.includes(x.kind)); if (a.length) plan.push({ t: Math.min(...a.map(x => x.due)), label, sub: `${sub} · ${a.filter(x => x.done >= 1).length} of ${a.length} recorded`, done: a.every(x => x.done >= 1), late: a.some(x => x.done < 1 && x.due <= now), href }); };
-  grp("Handoff and safety checks", "Report, counts and clinical priorities", ["start", "ack"], "#checkoff");
-  passes.forEach(x => plan.push({ t: x.start, label: `${x.T} medication pass`, sub: `${x.doneN} of ${x.total} doses recorded`, done: x.doneN >= x.total, late: x.overdueN > 0, href: "#medpass" }));
-  grp("Treatments and tasks", "Scheduled care on your hall", ["task", "carried"], "#tasks"); grp("Assessments", "Due today or overdue", ["uda"], "#udas"); grp("Shift reconciliation", "Complete care and prepare the handoff", ["end"], "#checkoff");
-  plan.sort((a, b) => a.t - b.t);
-  const ends = m.items.filter(x => x.kind === "end"), endDone = ends.filter(x => x.done >= 1).length;
-  const quick = [["medpass", "Med Pass", I.pill], ["tasks", "Treatments", I.list], ["docs", "Charting", I.doc], ["hall-" + hall, "Residents", I.hall], ["schedule", "Schedule", I.sheet], ["handoff", "Handoff", I.swap]].filter(x => navAllowed(x[0]));
-  return `<section class="sg" id="lpn-panel">
-    <header class="sg-top"><div><h1>${greetWord()}, ${esc(firstName())}</h1><p>Here is what your shift needs, read from the records.</p></div>
-      <div class="sg-where"><b>${gemDot(halls().find(h => h.id === hall) || {})}${esc(hallName(hall))}</b><span><span class="mono">${fmtT(sh.start)}–${fmtT(sh.end)}</span> · ${m.rs.length} residents</span></div>
-      <div class="seg" role="group" aria-label="Hall">${halls().map(h => `<button aria-pressed="${h.id === hall}" data-act="myhall" data-hall="${esc(h.id)}">${esc(h.name.replace(" Hall", ""))}</button>`).join("")}</div></header>
+  const card = (title, body, right = "", cls = "") => `<section class="sg-card ${cls}"><div class="sg-h"><h2>${title}</h2>${right}</div>${body}</section>`;
+  const row = x => `<div class="sg-row ${x.done >= 1 ? "done" : x.due <= now ? "late" : ""}"><div><b>${esc(x.label)}</b>${x.rid && S.res[x.rid] ? `<small>${esc(rname(S.res[x.rid]))} · <span class="mono">${esc(rloc(S.res[x.rid]))}</span></small>` : ""}<small>${x.done >= 1 ? "Recorded" : x.due <= now ? "Past due · " + fmtT(x.due) : "Due " + fmtT(x.due)}</small></div>${x.kind === "uda" && x.done < 1 ? `<button class="btn sm" data-act="udaopen" data-rid="${esc(x.rid)}" data-type="${esc(x.udaType)}">Open</button>` : x.kind === "ack" && x.done < 1 ? `<button class="btn sm" data-act="ackhandoff" data-id="${esc(x.evId)}">Acknowledge</button>` : `<a class="btn sm" href="${x.href || "#checkoff"}">Open</a>`}</div>`;
+  const list = (xs, empty) => xs.map(row).join("") || `<p class="faint small sg-pad">${empty}</p>`;
+  const linkRow = (id, t, ic) => navAllowed(id) ? `<a class="sg-link" href="#${id}">${ic}<span>${t}</span><i aria-hidden="true">›</i></a>` : "";
+  const work = [["Medication doses", dz, dt, "#medpass", I.pill], ["Glucose checks", ...byType(/glucose/i), "#tasks", I.pulse], ["Vital signs", ...byType(/vital/i), "#tasks", I.pulse], ["Treatments", ...byType(/treatment|wound/i), "#tasks", I.list], ["Assessments", udaDone, udaDone + udaOpen, "#udas", I.clip], ["Documentation", ...byType(/documentation/i), "#docs", I.doc]];
+  const priority = card("Residents requiring attention", flagged.slice(0, 4).map(a => { const r = S.res[a.rid]; return `<a class="sg-res" href="#r-${esc(r.id)}">${facetFace(r, "md")}<div><b>${esc(r.first)} ${esc(r.last)}</b><small>Room <span class="mono">${esc(rloc(r))}</span></small><em class="${a.tier >= 3 ? "t3" : ""}">${esc(a.label)}</em><small>${esc(a.detail)}</small></div><span aria-hidden="true">›</span></a>`; }).join("") || `<p class="faint small sg-pad">No urgent flags recorded on this hall. Continue routine assessment.</p>`, flagged.length ? `<a href="#monitor">View all ${flagged.length}</a>` : "");
+  const workload = card("My workload", `<div class="sg-metrics">${work.map(w => `<a class="sg-metric" href="${w[3]}">${w[4]}<strong>${w[2] - w[1]}</strong><span>${w[0]}</span><small>${w[2] ? `${w[1]} of ${w[2]} recorded` : "None scheduled"}</small></a>`).join("")}</div><p class="xp-note sg-pad">The large number is what is still open this shift.</p>`);
+  const med = card("Medication pass progress", `<div class="sg-pad">${passes.map(x => { const p = x.total ? Math.round(x.doneN / x.total * 100) : 0; return `<a class="sg-pass" href="#medpass" data-act="settime" data-t="${esc(x.T)}"><span><span class="mono">${esc(x.T)}</span> pass${x.overdueN ? ` <em>${x.overdueN} overdue</em>` : ""}</span><span class="pf-bar"><i style="width:${p}%"></i></span><b>${p}%</b><small class="mono">${x.doneN} / ${x.total}</small></a>`; }).join("") || `<p class="faint small">No scheduled passes in this shift.</p>`}<p class="xp-note">A recorded outcome includes doses not given.</p></div>`, `<a href="#medpass">Open Med Pass</a>`);
+  const nextUp = [...m.overdue, ...m.soon];
+  const timeline = card("My next 60 minutes", `<p class="faint small sg-pad" style="padding-bottom:6px">${m.overdue.filter(x => x.kind !== "pass").length} overdue items · ${m.soon.length} coming up</p>${list(nextUp.slice(0, 6), "Nothing is overdue or due in this window.")}<details class="sg-det"><summary>Full shift timeline (${m.items.length})</summary>${list(m.items, "No items.")}</details>`, `<a href="#myday">My Day</a>`);
+  const quick = card("Quick actions", `<div class="sg-quick">${[["medpass", "Med Pass", I.pill], ["tasks", "Treatments", I.list], ["docs", "Charting", I.doc], ["hall-" + hall, "Residents", I.hall], ["planner", "Care route", I.sort], ["handoff", "Handoff", I.swap], ["messages", "My team", I.chat], ["desk", "I need help", I.shield]].filter(x => navAllowed(x[0])).map(x => `<a href="#${x[0]}">${x[2]}<span>${x[1]}</span></a>`).join("")}</div>`);
+  const ask = card(`${I.spark} Ask Facet`, `<div class="sg-pad"><p class="faint small" style="margin:0">${S.sample ? "Answers come from this hall's records." : "Scripted answers built from this hall's records; the live AI service is not connected."}</p><div class="sg-chat">${MS.convo.slice(-3).map(c => `<p><b>${c.who === "me" ? "You" : "Facet"}</b><br>${esc(c.text)}</p>`).join("") || `<p class="faint">Ask about your hall and the care still outstanding.</p>`}</div><form class="ask-row" data-form="copilot"><input id="cp-q" placeholder="Ask about my shift…" autocomplete="off" aria-label="Question for Facet"><button class="btn pri">Ask</button></form><div class="sg-prompts">${["What should I do next?", "Which medications are due?", "What is outstanding?"].map(q => `<button class="btn sm" data-act="cpchip" data-q="${q}">${q}</button>`).join("")}</div><a class="small" href="#copilot">Open the Facet Copilot page</a></div>`, "", "sg-askcard");
+  const prep = card("Start-of-shift preparation", list(m.items.filter(x => ["start", "ack"].includes(x.kind)), "No start-of-shift items.") + `<div class="sg-pad">${linkRow("handoff", "Review the incoming report", I.swap)}${linkRow("monitor", "Review new orders and alerts", I.pulse)}</div>`);
+  const close = card("Before you leave", list(m.items.filter(x => x.kind === "end"), "No closing items.") + `<div class="sg-pad">${linkRow("handoff", "Prepare the handoff", I.swap)}${linkRow("shifttools", "Open the shift review", I.chart)}</div>`);
+  return `<section class="sg ${S.lpnNight ? "sg-night" : ""} ${S.lpnFocus ? "sg-focus" : ""}" id="lpn-panel">
+    <header class="sg-top"><div><small class="sg-kick">My nursing workspace</small><h1>${greetWord()}, ${esc(firstName())}</h1><p>${esc(hallName(hall))} · ${m.rs.length} residents · <span class="mono">${fmtT(sh.start)}–${fmtT(sh.end)}</span></p><p class="sg-tag">Care with confidence. One step at a time.</p></div>
+      <div class="sg-assign"><b>Choose my working hall</b><div class="sg-halls" role="group" aria-label="Working hall">${halls().map(h => `<button aria-pressed="${h.id === hall}" data-act="myhall" data-hall="${esc(h.id)}">${gemDot(h)}${esc(h.name.replace(" Hall", ""))}</button>`).join("")}</div><small>Demonstration assignment. Confirm your actual coverage with your supervisor.</small></div></header>
+    <div class="sg-tools"><div class="sg-modes" role="group" aria-label="Stage of the shift">${[["start", "01 · Start my shift"], ["work", "02 · Work my shift"], ["close", "03 · Close my shift"]].map(([k, t]) => `<button data-act="lpnmode" data-mode="${k}" aria-pressed="${mode === k}">${t}</button>`).join("")}</div><div><button class="btn sm" data-act="lpnfocus" aria-pressed="${!!S.lpnFocus}">Focus mode</button> <button class="btn sm" data-act="lpnnight" aria-pressed="${!!S.lpnNight}">Night mode</button></div></div>
+    <div class="sg-alert ${flagged.length || late.length ? "hot" : ""}"><div><b>${flagged.length ? "Priority review needed" : "Shift safety review"}</b><span>${flagged.length} resident${flagged.length === 1 ? "" : "s"} with clinical flags · ${late.length} overdue task${late.length === 1 ? "" : "s"} · ${prn.length} PRN follow-up${prn.length === 1 ? "" : "s"}</span></div><a class="btn" href="#monitor">Review alerts →</a></div>
     <div class="sg-stats">${stat(flagged.length, "Clinical flags", "Require review", `href="#monitor"`, "hot")}${stat(late.length, "Overdue tasks", "Past due", tl("overdue"), "hot")}${stat(prn.length, "PRN follow-ups", "Reassessment pending", `href="#medpass"`, "warn")}${stat(exceptions.length, "Exceptions", "Review needed", tl("review"), "warn")}${stat(soon.length, "Due in 60 minutes", "Upcoming care", tl("open"), "")}</div>
-    <div class="sg-grid">
-      <div class="sg-col">
-        <section class="sg-card"><div class="sg-h"><h3>My priority residents</h3><a href="#monitor">View all</a></div>${flagged.slice(0, 3).map(a => { const r = S.res[a.rid]; return `<a class="sg-res" href="#r-${esc(r.id)}">${facetFace(r, "md")}<div><b>${esc(r.first)} ${esc(r.last)}</b><small>Room <span class="mono">${esc(rloc(r))}</span></small><em class="${a.tier >= 3 ? "t3" : ""}">${esc(a.label)}</em><small>${esc(a.detail)}</small></div><span aria-hidden="true">›</span></a>`; }).join("") || `<p class="faint small" style="padding:0 16px 14px">No urgent flags on this hall right now. Continue routine assessment.</p>`}</section>
-        <section class="sg-card"><div class="sg-h"><h3>Medication pass progress</h3><a href="#medpass">Open Med Pass</a></div><div class="sg-pad">${passes.map(x => { const p = x.total ? Math.round(x.doneN / x.total * 100) : 0; return `<a class="sg-pass" href="#medpass" data-act="settime" data-t="${esc(x.T)}"><span><span class="mono">${esc(x.T)}</span> medication pass${x.overdueN ? ` <em>${x.overdueN} overdue</em>` : ""}</span><span class="pf-bar"><i style="width:${p}%"></i></span><b>${p}%</b><small class="mono">${x.doneN} / ${x.total}</small></a>`; }).join("") || `<p class="faint small">No scheduled passes in this shift.</p>`}<p class="xp-note">A recorded outcome includes doses not given.</p></div></section>
-      </div>
-      <div class="sg-col">
-        <section class="sg-card"><div class="sg-h"><h3>Today's workload</h3></div>${work.filter(w => w[3] > 0 || w[0] === "Medication administration").map(w => `<a class="sg-work" href="${w[4]}"><span class="ic">${w[5]}</span><div><b>${w[0]}</b><small>${w[1]}${w[0] === "PRN reassessments" ? "" : ` · ${w[2]} of ${w[3]} recorded`}</small></div><strong>${w[3] - w[2]}</strong><span aria-hidden="true">›</span></a>`).join("")}<p class="xp-note" style="padding:0 16px 12px">The number is what is still open this shift.</p></section>
-        <section class="sg-card"><div class="sg-h"><h3>Quick actions</h3></div><div class="sg-quick">${quick.map(x => `<a href="#${x[0]}">${x[2]}<span>${x[1]}</span></a>`).join("")}</div></section>
-      </div>
-      <div class="sg-col">
-        <section class="sg-card"><div class="sg-h"><h3>Your shift plan</h3><a href="#myday">View full plan</a></div><ol class="sg-plan">${plan.map(x => `<li class="${x.done ? "done" : x.late ? "late" : x.t <= now ? "now" : ""}"><time>${fmtT(x.t)}</time><a href="${x.href}"><b>${esc(x.label)}</b><small>${esc(x.sub)}</small></a></li>`).join("")}</ol><p class="xp-note" style="padding:0 16px 12px">Built from orders, tasks and the check-off. Clinical orders, resident safety and facility policy come first.</p></section>
-        <section class="sg-card"><div class="sg-h"><h3>End-of-shift checklist</h3><span class="faint small">${endDone} / ${ends.length} complete</span></div><div class="sg-pad"><span class="pf-bar"><i style="width:${ends.length ? Math.round(endDone / ends.length * 100) : 0}%"></i></span><ul class="sg-checks">${ends.map(x => `<li class="${x.done >= 1 ? "done" : ""}"><span aria-hidden="true">${x.done >= 1 ? "✓" : ""}</span>${esc(x.label)}</li>`).join("")}</ul><a class="btn sm" href="#checkoff">Open the check-off</a></div></section>
-      </div>
-    </div>
-    <form class="sg-ask" data-form="sigask"><div>${I.spark}<div><b>Talk to Facet Copilot</b><small>${can("ai") ? "Ask a question or get shift guidance." : "Scripted answers built from the records; the live AI service is not connected."}</small></div></div><input type="text" id="sig-q" placeholder="Ask a question…" autocomplete="off" aria-label="Question for Facet Copilot"><button class="btn pri" type="submit">Ask</button></form>
-    <p class="xp-note">Fictional demonstration. Verify resident identity, active orders and required checks at the bedside, and escalate urgent concerns without waiting for this page to update.</p></section>`;
+    <div class="sg-grid"><div class="sg-col">${priority}${mode === "start" ? prep : mode === "close" ? close : workload}</div><div class="sg-col">${mode === "work" ? med : workload}${timeline}</div><aside class="sg-col sg-second">${quick}${ask}${mode === "work" ? "" : med}</aside></div>
+    <p class="xp-note">Fictional demonstration. Counts reflect recorded outcomes, not proof of care. Verify resident identity, active orders and required checks at the bedside, and escalate urgent concerns immediately using facility procedures.</p></section>`;
 }
 
 // ======================================================================
@@ -4392,7 +4405,10 @@ const ACT = {
   udahall: el => { S.udaHall = el.dataset.hall; render(); }, udaf: el => { S.udaF = el.dataset.k; render(); },
   stylefix: el => openModal("Correct this observation", `<div class="stack"><p class="small muted">${esc(workingStyle(myReviews())[+el.dataset.i] || "")}</p><label class="field"><span>What's actually going on?</span><textarea id="sf-t" rows="3" maxlength="300" placeholder="e.g. Assessments slip because I float to a different hall on Tuesdays."></textarea></label></div>`, `<button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="stylesave">Save</button>`),
   stylesave: () => { const t = $("#sf-t").value.trim(); if (t) { S.styleNotes = S.styleNotes || {}; (S.styleNotes[S.session.sid] = S.styleNotes[S.session.sid] || []).push(t); try { localStorage.setItem("nos_style", JSON.stringify(S.styleNotes)); } catch {} } closeModal(); render(); },
-  myhall: el => { S.myHall = el.dataset.hall; MS.seenCrit = null; render(); },
+  myhall: el => { adaptiveHall(el.dataset.hall); render(); },
+  lpnmode: el => { S.lpnMode = el.dataset.mode; render(); },
+  lpnfocus: () => { S.lpnFocus = !S.lpnFocus; render(); },
+  lpnnight: () => { S.lpnNight = !S.lpnNight; render(); },
   mscat: el => { S.msCat = el.dataset.k; render(); },
   msstatus: () => say(statusText(shiftModel()), { kind: "answer" }),
   voicetoggle: () => { const p = vprefs(); p.on = !p.on; setVprefs(p); if (!p.on) stopSpeaking(); else { MS.unlocked = true; speak("Voice is on. I'm here when you need me."); } render(); },
